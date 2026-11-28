@@ -6,6 +6,10 @@ A Firefox extension that lets you clip part of a YouTube video and save it as an
 
 <img src="assets/screenshots/clip-panel.png" alt="The Create clip panel over a YouTube video: Start 0:10 and End 0:21 with Use current time buttons, an optional file name, and Preview and Save video buttons" width="446">
 
+<img width="87" height="580" alt="youtube3" src="https://github.com/user-attachments/assets/1702cba1-c55c-4e6f-b338-03223399f240" />
+<img width="367" height="97" alt="youtube1" src="https://github.com/user-attachments/assets/79eb89a8-f1b3-4b99-8162-6950fda42c18" />
+
+
 ## Features
 - A **Clip** button in the YouTube player, and beside Shorts next to Share.
 - Set a start and end time, typed or taken from the current playback position.
