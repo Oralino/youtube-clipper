@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { STRINGS } from "../lib/strings.ts";
 import { formatTime } from "../lib/time.ts";
 import type { Range } from "../lib/trim.ts";
@@ -10,14 +10,20 @@ interface PreviewPaneProps {
   /** The page's own video, for its sound level. */
   mainVideo: HTMLVideoElement;
   range: Range;
-  /** Hidden and paused, but kept loaded, so opening the preview again is instant. */
+  /** Closed, it stays loaded and paused, so opening it again is instant and a save can use it. */
   open: boolean;
+  /** A save is using this player (useClipRecorder): silent, and left alone here. */
+  saving: boolean;
+  /** The player's video once it's loaded, for the save. */
+  ownVideo: RefObject<HTMLVideoElement | null>;
   /** The frame to show while trimming, or null to loop the clip. */
   scrubTo: number | null;
   /** Told the preview's time, for the trim bar. */
   onTime: (time: number) => void;
   /** The second player didn't load (offline, blocked or removed by YouTube). */
   onUnavailable: () => void;
+  /** An ad shows or ends, so the panel can make room for it during a save. */
+  onAd: (ad: boolean) => void;
 }
 
 const LOAD_TIMEOUT_MS = 15_000;
@@ -37,7 +43,7 @@ body > :not(ytd-app) { display: none !important; }
 `;
 
 /**
- * The clip in a player of its own, so ClipPanel's preview never moves the page's video. It's the watch
+ * The clip in a player of its own, so ClipPanel's preview and saves never touch the page's video. It's the watch
  * page in a small frame: YouTube refuses its embedded player on youtube.com (error 152, 2026-12-30).
  * The frame is same-origin, so its video can be driven from here.
  */
@@ -46,9 +52,12 @@ export default function PreviewPane({
   mainVideo,
   range,
   open,
+  saving,
+  ownVideo,
   scrubTo,
   onTime,
   onUnavailable,
+  onAd,
 }: PreviewPaneProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -58,10 +67,16 @@ export default function PreviewPane({
   // Only the address the frame starts with: changing it would reload the frame.
   const [source] = useState(() => `/watch?v=${videoId}&t=${range.start}s`);
 
-  const latest = useRef({ range, open, scrubTo, playing, onTime, onUnavailable });
+  const latest = useRef({ range, open, saving, scrubTo, playing, onTime, onUnavailable });
   useEffect(() => {
-    latest.current = { range, open, scrubTo, playing, onTime, onUnavailable };
+    latest.current = { range, open, saving, scrubTo, playing, onTime, onUnavailable };
   });
+
+  const reportAd = useRef(onAd);
+  useEffect(() => {
+    reportAd.current = onAd;
+  });
+  useEffect(() => reportAd.current(ad), [ad]);
 
   useEffect(() => {
     let loadedBy = performance.now() + LOAD_TIMEOUT_MS;
@@ -76,7 +91,8 @@ export default function PreviewPane({
       const now = performance.now();
       // Every frame while it's seen. Closed, only often enough to keep a late-loading video quiet, and
       // in a hidden window, which draws no frames, to keep the clip looping.
-      if (latest.current.open && !document.hidden) request = requestAnimationFrame(step);
+      if ((latest.current.open || latest.current.saving) && !document.hidden)
+        request = requestAnimationFrame(step);
       else timer = setTimeout(step, CLOSED_CHECK_MS);
       const page = frame.current?.contentDocument;
       if (page?.head && page.URL !== "about:blank" && !page.getElementById(STYLE_ID)) {
@@ -88,35 +104,51 @@ export default function PreviewPane({
       const player = page?.getElementById("movie_player");
       const inAd = player?.classList.contains("ad-showing") ?? false;
       setAd(inAd);
-      const { range: clip, open: isOpen, scrubTo: scrub, playing: wanted } = latest.current;
+      const { range: clip, open: isOpen, saving: inUse } = latest.current;
+      const { scrubTo: scrub, playing: wanted } = latest.current;
+      const current = player?.querySelector("video") ?? null;
+      if (inUse && current && !current.muted) current.muted = true;
+      if (inAd) loadedBy = now + LOAD_TIMEOUT_MS;
+      // Closed before it had loaded, it was paused; a save needs it to go on.
+      if (inUse && !video && current?.paused && now - lastPlay > RETRY_PLAY_MS) {
+        lastPlay = now;
+        current.play().catch(() => {});
+      }
 
-      if (!isOpen) {
+      if (!isOpen && !inUse) {
         wasOpen = false;
         seekingSince = now;
         loadedBy = now + LOAD_TIMEOUT_MS;
-        const loaded = player?.querySelector("video");
-        if (loaded && !loaded.paused) loaded.pause();
-        return;
+        if (current && !current.paused) current.pause();
       }
-      if (video && !video.isConnected) video = null;
+
+      if (video && !video.isConnected) {
+        video = null;
+        ownVideo.current = null;
+      }
       if (!video) {
-        const found = player?.querySelector("video");
-        if (found && found.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !inAd) {
-          video = found;
+        if (current && current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !inAd) {
+          video = current;
+          ownVideo.current = current;
           seekingSince = now;
           // Reaching the very end must not start YouTube's next video.
           video.loop = true;
-          video.muted = mainVideo.muted;
-          video.volume = mainVideo.volume;
           setReady(true);
-        } else if (now > loadedBy && !inAd) {
+        } else if (now > loadedBy) {
           cancelAnimationFrame(request);
           clearTimeout(timer);
           latest.current.onUnavailable();
         }
-        return;
       }
-      if (inAd) return;
+      if (inUse) {
+        wasOpen = false;
+        seekingSince = now;
+      }
+      if (!video || !isOpen || inUse || inAd) return;
+      if (!wasOpen) {
+        video.muted = mainVideo.muted;
+        video.volume = mainVideo.volume;
+      }
 
       // A spot YouTube won't load (see media/seek.ts): from a bit earlier it does, and the check for being
       // outside the clip then goes to the right time.
@@ -161,13 +193,16 @@ export default function PreviewPane({
     document.addEventListener("visibilitychange", restart);
     return () => {
       document.removeEventListener("visibilitychange", restart);
+      ownVideo.current = null;
       cancelAnimationFrame(request);
       clearTimeout(timer);
     };
-  }, [mainVideo]);
+  }, [mainVideo, ownVideo]);
 
+  const shown = open || (saving && ad);
   return (
-    <div className="preview" hidden={!open}>
+    // During a save an ad has to be seen, to be skipped.
+    <div className="preview" data-parked={!shown || undefined} inert={!shown}>
       <div className="preview-screen" data-ad={ad || undefined}>
         <iframe
           ref={frame}

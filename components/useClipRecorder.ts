@@ -27,7 +27,16 @@ export type SaveFailure =
   | "failed"
   | "webm";
 
+/** The video a save records. */
+export interface SaveSource {
+  video: HTMLVideoElement;
+  /** The panel's own player (PreviewPane), silent and apart from what the user is watching. */
+  own: boolean;
+}
+
 export interface SaveRequest {
+  /** Finds the player to record, which may still have to load. */
+  getSource: (isStopped: () => boolean) => Promise<SaveSource>;
   start: number;
   end: number;
   /** Empty for the automatic name. */
@@ -82,12 +91,13 @@ const RELOAD_REASON_MS = 300;
 const REVOKE_MS = 60_000;
 
 /**
- * Saves start→end of the video to a file by playing it in real time and recording what plays,
- * so the file has the quality currently selected in the player. Unmounting (closing the panel,
- * changing video) discards a recording in progress without touching playback.
+ * Saves start→end of the video to a file by playing it in real time and recording what plays, in the
+ * player `getSource` gives: normally the panel's own, so the page's video can be watched, paused or
+ * skipped meanwhile. Unmounting (closing the panel, changing video) discards a recording in progress.
+ * `mainVideo` is the page's video, whose frame rate is measured for the bitrate.
  */
 export default function useClipRecorder(
-  video: HTMLVideoElement,
+  mainVideo: HTMLVideoElement,
   onEvent: (event: SaveEvent) => void,
 ) {
   const [status, setStatus] = useState<SaveStatus>({ state: "idle" });
@@ -120,6 +130,7 @@ export default function useClipRecorder(
 
   // Runs from the moment the panel opens, so the frame rate is usually known before a save starts.
   useEffect(() => {
+    const video = mainVideo;
     const meter = frameRate.current;
     const sample = () => {
       if (video.seeking) return;
@@ -138,7 +149,7 @@ export default function useClipRecorder(
       video.removeEventListener("seeking", skip);
       video.removeEventListener("resize", reset);
     };
-  }, [video]);
+  }, [mainVideo]);
 
   function fail(reason: SaveFailure) {
     releaseQuality();
@@ -219,16 +230,29 @@ export default function useClipRecorder(
   async function save(request: SaveRequest) {
     if (finish.current || preparing.current) return;
     clearTimeout(savedTimer.current);
-    if (adShowing(video)) return fail("ad");
     const attempt = { cancelled: false };
     preparing.current = attempt;
     setStatus({ state: "preparing" });
+    const isStopped = () => attempt.cancelled;
+    const source = await request.getSource(isStopped);
+    if (attempt.cancelled) return;
+    const { video } = source;
+    // The panel's own player is small, so on "Auto" it plays a low quality: ask for the one being watched.
+    const wanted = request.quality ?? readQuality(mainVideo)?.current ?? null;
     video.pause();
-    const held = await holdQuality(video, request.quality, () => attempt.cancelled);
+    const held =
+      !adShowing(video) && (await holdQuality(video, wanted, request.quality !== null, isStopped));
+    if (attempt.cancelled) return;
+    // Until a picture is loaded there, Firefox's captured stream has no video track, as if protected.
+    const arrived = held && (await seekPaused(video, request.start, () => !attempt.cancelled));
     if (attempt.cancelled) return;
     preparing.current = null;
     if (!held) return fail(adShowing(video) ? "ad" : "quality");
-    void record(request);
+    if (!arrived) {
+      logError("seeking to the start", new Error("the video didn't get there"));
+      return fail(adShowing(video) ? "ad" : "failed");
+    }
+    void record(request, source);
   }
 
   /**
@@ -236,9 +260,10 @@ export default function useClipRecorder(
    * job, seen in Chrome 154; and a quality change corrupts the file, seen in Chrome 159): the save
    * restarts in WebM and is converted to MP4 afterwards.
    */
-  async function record(request: SaveRequest, avoidMp4 = false) {
+  async function record(request: SaveRequest, source: SaveSource, avoidMp4 = false) {
     if (finish.current) return;
     const { start, end } = request;
+    const { video, own } = source;
     // Upscaling encodes again, so it starts from the better WebM recording too.
     const webmOnly = avoidMp4 || request.upscale !== null;
     const type = pickRecordingType(
@@ -246,6 +271,8 @@ export default function useClipRecorder(
     );
     const qualityInfo = readQuality(video);
     const label = labelOf(qualityInfo, qualityInfo?.current ?? null);
+    // The page's video may be playing another quality, with another frame rate.
+    const currentFps = () => (own ? undefined : frameRate.current.fps) ?? fpsOf(label);
     const capturable = video as CapturableVideo;
     const capture = capturable.captureStream ?? capturable.mozCaptureStream;
     if (!type || !capture) return fail("unsupported");
@@ -266,9 +293,10 @@ export default function useClipRecorder(
       return fail("protected");
     }
 
-    // Firefox's mozCaptureStream moves the sound into the stream; play it back so it's still heard.
+    // Firefox's mozCaptureStream moves the sound into the stream; play it back so it's still heard,
+    // unless it's the panel's own player, which is meant to be silent.
     let audio: AudioContext | null = null;
-    if (!capturable.captureStream && stream.getAudioTracks().length > 0) {
+    if (!own && !capturable.captureStream && stream.getAudioTracks().length > 0) {
       audio = new AudioContext();
       audio.createMediaStreamSource(stream).connect(audio.destination);
     }
@@ -276,7 +304,7 @@ export default function useClipRecorder(
     const total = end - start;
     const createRecorder = () => {
       const { videoWidth, videoHeight } = video;
-      const bitrate = videoBitrate(videoWidth, videoHeight, frameRate.current.fps ?? fpsOf(label));
+      const bitrate = videoBitrate(videoWidth, videoHeight, currentFps());
       const created = new MediaRecorder(stream, {
         mimeType: type.mimeType,
         videoBitsPerSecond:
@@ -339,7 +367,7 @@ export default function useClipRecorder(
     };
     const onPause = () => {
       if (video.ended || reloaded) return;
-      endSave({ kind: "fail", reason: inAd() ? "ad" : "paused" });
+      endSave({ kind: "fail", reason: inAd() ? "ad" : own ? "failed" : "paused" });
     };
     const onSeeking = () => {
       if (reloaded) return;
@@ -388,13 +416,13 @@ export default function useClipRecorder(
             "[Clipper for YouTube] MP4 recording failed; saving again in WebM:",
             outcome.cause,
           );
-          return void record(request, true);
+          return void record(request, source, true);
         }
         if (outcome.kind !== "download") return;
         const blob = new Blob(chunks, { type: type.mimeType });
         if (blob.size === 0) {
           // A clip shorter than the data timeout can end before the check runs.
-          if (canRetry) return void record(request, true);
+          if (canRetry) return void record(request, source, true);
           logError("recording", new Error("the recording is empty"));
           return fail("failed");
         }
@@ -404,16 +432,12 @@ export default function useClipRecorder(
         const name = (extension: "mp4" | "webm") => clipFileName(request.name, fallback, extension);
         if (type.extension === "mp4") saved(blob, name("mp4"));
         else {
-          if (mp4Bitrate === 0) needBitrate(fpsOf(label));
+          if (mp4Bitrate === 0) needBitrate(currentFps());
           const lines = linesOf(label) ?? Math.min(recorded.width, recorded.height);
           if (request.upscale !== null && request.upscale > lines) {
             const size = upscaledSize(recorded, lines, request.upscale);
             // Half the usual rate for that size: enlarging adds pixels but no detail to spend it on.
-            const large = videoBitrate(
-              size.width,
-              size.height,
-              frameRate.current.fps ?? fpsOf(label),
-            );
+            const large = videoBitrate(size.width, size.height, currentFps());
             const bitrate = Math.max(mp4Bitrate, Math.round(large / 2));
             convertAndSave(blob, { bitrate, size, upscale: true, preferSoftware: avoidMp4 }, name);
           } else {
@@ -497,7 +521,7 @@ export default function useClipRecorder(
       const quarter = Math.floor(elapsed * 4);
       if (quarter > lastQuarter) {
         lastQuarter = quarter;
-        const { fps } = frameRate.current;
+        const fps = currentFps();
         if (fps) needBitrate(fps);
         setStatus({ state: "saving", elapsed, total });
         const second = Math.floor(elapsed);

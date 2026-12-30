@@ -1,6 +1,7 @@
 import {
   PLAYER_REPLY,
   PLAYER_REQUEST,
+  type PlayerId,
   type PlayerReply,
   type PlayerRequest,
 } from "../lib/playerMessages.ts";
@@ -10,6 +11,16 @@ function setQuality(player: Player, quality: string) {
   const paused = player.querySelector("video")?.paused;
   player.setPlaybackQualityRange?.(quality, quality);
   if (paused) player.pauseVideo?.();
+}
+
+// Where YouTube remembers the quality for the next video, in every tab.
+const STORED_QUALITY = "yt-player-quality";
+
+function findPlayer(id: PlayerId): Player | null {
+  if (id !== "preview") return document.getElementById(id);
+  const panel = document.querySelector("clip-ext-panel")?.shadowRoot;
+  const page = panel?.querySelector("iframe")?.contentDocument;
+  return page?.getElementById("movie_player") ?? null;
 }
 
 // YouTube's player element. These methods are undocumented, so any of them may be missing.
@@ -29,13 +40,20 @@ export default defineContentScript({
   matches: ["*://www.youtube.com/*"],
   world: "MAIN",
   main() {
-    let held: { player: Player; before: string } | null = null;
+    let held: { player: Player; before: string; stored: string | null } | null = null;
 
     const release = () => {
       if (!held) return;
-      const { player, before } = held;
+      const { player, before, stored } = held;
       held = null;
-      setQuality(player, before);
+      try {
+        // Closing the panel may already have taken the preview's player away.
+        if (player.isConnected) setQuality(player, before);
+      } finally {
+        // Last, because setting the quality also stores it.
+        if (stored === null) localStorage.removeItem(STORED_QUALITY);
+        else localStorage.setItem(STORED_QUALITY, stored);
+      }
     };
 
     const read = (player: Player | null): PlayerReply => {
@@ -53,11 +71,15 @@ export default defineContentScript({
         release();
         return null;
       }
-      const player = document.getElementById(request.player) as Player | null;
+      const player = findPlayer(request.player);
       if (request.action === "hold" && player?.setPlaybackQualityRange) {
         if (held?.player !== player) {
           release();
-          held = { player, before: player.getPreferredQuality?.() ?? "auto" };
+          held = {
+            player,
+            before: player.getPreferredQuality?.() ?? "auto",
+            stored: localStorage.getItem(STORED_QUALITY),
+          };
         }
         setQuality(player, request.quality);
       }

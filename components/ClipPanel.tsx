@@ -15,7 +15,7 @@ import PreviewPane from "./PreviewPane.tsx";
 import SaveVideo, { isSaving } from "./SaveVideo.tsx";
 import TimeField from "./TimeField.tsx";
 import TrimBar from "./TrimBar.tsx";
-import useClipRecorder, { type SaveEvent } from "./useClipRecorder.ts";
+import useClipRecorder, { type SaveEvent, type SaveSource } from "./useClipRecorder.ts";
 import usePreviewLoop from "./usePreviewLoop.ts";
 
 interface ClipPanelProps {
@@ -35,6 +35,7 @@ const ERROR_ID = "clip-time-error";
 const ANNOUNCE_MS = 2000;
 // Long enough for screen readers to notice the live region emptied before the new text arrives.
 const ANNOUNCE_GAP_MS = 100;
+const SOURCE_CHECK_MS = 100;
 
 export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   const duration = useVideoDuration(video);
@@ -57,6 +58,10 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   const nameInput = useRef<HTMLInputElement>(null);
   const previewTime = useRef(0);
   // Whether the page's video goes on by itself after a drag or the preview.
+  // For saves: the preview's video once loaded, and whether it turned out not to load.
+  const ownVideo = useRef<HTMLVideoElement | null>(null);
+  const ownUnavailable = useRef(false);
+  const [ownAd, setOwnAd] = useState(false);
   const resumeAfterDrag = useRef(false);
   const resumeAfterPreview = useRef(false);
   const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -202,9 +207,18 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
 
   function startSaving() {
     if (!range) return;
-    resumeAfterPreview.current = false;
-    setPreviewing(false);
-    void saver.save({ ...range, name: fileName, quality, upscale: upscaleTo });
+    stopPreview();
+    if (ownPlayer) setPreviewPlayer("loaded");
+    void saver.save({ ...range, name: fileName, quality, upscale: upscaleTo, getSource });
+  }
+
+  /** The panel's own player for a save, or the page's video if that one can't load. */
+  async function getSource(isStopped: () => boolean): Promise<SaveSource> {
+    while (!isStopped() && !ownUnavailable.current) {
+      if (ownVideo.current) return { video: ownVideo.current, own: true };
+      await new Promise((resolve) => setTimeout(resolve, SOURCE_CHECK_MS));
+    }
+    return { video, own: false };
   }
 
   function handleSaveEvent(event: SaveEvent) {
@@ -249,7 +263,7 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
     <section
       ref={panel}
       className="panel"
-      data-wide={(previewing && ownPlayer) || undefined}
+      data-wide={(ownPlayer && (previewing || (saving && ownAd))) || undefined}
       aria-labelledby="clip-panel-heading"
       onKeyDown={handleKeyDown}
     >
@@ -260,11 +274,17 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
           mainVideo={video}
           range={clip}
           open={previewing}
+          saving={saving && saver.status.state !== "converting"}
+          ownVideo={ownVideo}
+          onAd={setOwnAd}
           scrubTo={scrubTo}
           onTime={(time) => {
             previewTime.current = time;
           }}
-          onUnavailable={() => setPreviewPlayer("unavailable")}
+          onUnavailable={() => {
+            ownUnavailable.current = true;
+            setPreviewPlayer("unavailable");
+          }}
         />
       )}
       <div className="body">
@@ -375,6 +395,7 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
               available={range !== null}
               length={range ? range.end - range.start : null}
               upscale={upscaleTo}
+              ownPlayer={ownPlayer}
               onSave={startSaving}
               onStop={saver.stop}
             />

@@ -34,7 +34,7 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Preview row (a switch) | Preview |
 | Preview pane: while loading / play button accessible names / frame title | Loading preview… / Play preview, Pause preview / Clip preview |
 | Quality row, and its value until one is picked | Quality / Same as player ({label}), e.g. Same as player (1080p60) |
-| Quality page note | The player switches to this while saving, then goes back. |
+| Quality page note | The clip is saved at this quality, whatever the video you're watching plays at. |
 | Upscale row, and its values | Upscale / Off, or To {size}, e.g. To 1440p |
 | Upscale page note | Enlarges and sharpens the clip. It can't add detail the video doesn't have, so a higher Quality is better when there is one. |
 | File name row, and its value while empty | File name / Automatic |
@@ -53,10 +53,11 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Button while saving | Stop saving |
 | Progress line | Saving {elapsed} / {length} |
 | Progress line while the player switches quality | Getting the video ready… |
-| Saving note | Let it play to the end. Pausing, skipping or closing this panel stops saving. |
-| Save-time note (first line of the idle note, valid range) | Saving plays the clip, so it takes {length}. |
+| Saving note | You can keep watching. Closing this panel or changing video stops saving. |
+| Saving note when the page's own video is recorded (the panel's player didn't load) | Let it play to the end. Pausing, skipping or closing this panel stops saving. |
+| Save-time note (first line of the idle note, valid range) | Saving records the clip as it plays, so it takes {length}. |
 | Save-time note (no valid range yet) | Saving takes as long as the clip. |
-| Save-time note with Upscale on | Saving plays the clip, so it takes {length}, plus time to upscale. |
+| Save-time note with Upscale on | Saving records the clip as it plays, so it takes {length}, plus time to upscale. |
 | Converting line (Firefox, after recording) | Converting to MP4 {percent}% |
 | Upscaling line (replaces the converting line) | Upscaling to {size} {percent}% |
 | Upscaling note / announcement | Upscaling the clip. Closing this panel stops it. / Upscaling the clip |

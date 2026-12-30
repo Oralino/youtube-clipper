@@ -11,6 +11,8 @@ interface SaveVideoProps {
   length: number | null;
   /** The size being upscaled to, or null. */
   upscale: number | null;
+  /** Saving in the panel's own player, so the page's video is free to use. */
+  ownPlayer: boolean;
   onSave: () => void;
   onStop: () => void;
 }
@@ -25,6 +27,7 @@ export default function SaveVideo({
   available,
   length,
   upscale,
+  ownPlayer,
   onSave,
   onStop,
 }: SaveVideoProps) {
@@ -58,7 +61,9 @@ export default function SaveVideo({
           : null;
   const savingNote =
     status.state !== "converting"
-      ? STRINGS.save.savingNote
+      ? ownPlayer
+        ? STRINGS.save.savingNote
+        : STRINGS.save.savingNoteMain
       : upscale === null
         ? STRINGS.save.convertingNote
         : STRINGS.save.upscalingNote;

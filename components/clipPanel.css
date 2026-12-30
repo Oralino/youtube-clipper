@@ -28,7 +28,9 @@
 
 /* While an ad plays (see clipPanel.tsx). Beats the display: block above by specificity. */
 :host([data-ad]) {
-  display: none !important;
+  /* Not `display: none`, which could stop a save's own player. */
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 /* px only: YouTube sets html { font-size: 10px }, so rem would shrink everything. */
@@ -400,8 +402,16 @@
   padding: 12px 0 12px 12px;
 }
 
-.preview[hidden] {
-  display: none;
+/* Closed: under the panel's painted background instead of `display: none`, which could stop the video a
+   save is recording. */
+.preview[data-parked],
+:host([data-surface="shorts"]) .preview[data-parked] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -2;
+  width: 320px;
+  padding: 0;
 }
 
 .preview-screen {
@@ -623,6 +633,10 @@ button:focus-visible,
 
   .backdrop {
     display: none;
+  }
+
+  .preview[data-parked] {
+    opacity: 0;
   }
 
   .tonal,

@@ -27,6 +27,7 @@ function ask(request: PlayerRequest): PlayerReply {
 }
 
 function playerOf(video: HTMLVideoElement): PlayerId {
+  if (video.ownerDocument !== document) return "preview";
   return video.closest("#shorts-player") ? "shorts-player" : "movie_player";
 }
 
@@ -37,18 +38,19 @@ export function readQuality(video: HTMLVideoElement): QualityInfo | null {
 
 /**
  * Switches the player to `quality` (null: whatever plays now) and keeps it there, so "Auto" can't change
- * it while useClipRecorder records. Resolves once that quality is ready to play; `false` if it never is,
+ * it while useClipRecorder records. `required`: the user picked it, so another one won't do. Resolves once that quality is ready to play; `false` if it never is,
  * or if `isStopped` says the save was stopped.
  */
 export async function holdQuality(
   video: HTMLVideoElement,
   quality: string | null,
+  required: boolean,
   isStopped: () => boolean,
 ): Promise<boolean> {
   const player = playerOf(video);
   const wanted = quality ?? readQuality(video)?.current;
   // Without the player's methods, saving still works at whatever is playing.
-  if (!wanted) return quality === null;
+  if (!wanted) return !required;
   ask({ action: "hold", player, quality: wanted });
   const started = performance.now();
   let steady = 0;
@@ -76,8 +78,7 @@ export async function holdQuality(
     }
   }
   if (nudged) video.pause();
-  // "Same as player" can go ahead anyway; a quality the user picked can't be swapped for another.
-  return quality === null;
+  return !required;
 }
 
 /** Gives the player back the quality setting it had before holdQuality. */

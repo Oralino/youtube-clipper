@@ -47,7 +47,10 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    strings. Before a save, `holdQuality` sets the chosen quality (or pins the one playing, so "Auto"
    can't change it) and waits until it's ready; `releaseQuality` puts the user's setting back, also on
    `pagehide`, since YouTube remembers it.
-5. **Save video** (`useClipRecorder`): `captureStream()` (or `mozCaptureStream()` in Firefox, whose
+5. **Save video** (`useClipRecorder`): records the preview's player, muted (a muted video still records
+   its sound), so the page's video can be watched, paused or skipped meanwhile. Closed, that player sits
+   under the panel's painted background, not in `display: none`. Only if it doesn't load is the page's
+   video recorded; then pausing or skipping it stops the save. It uses `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
    scaled to the playing resolution and frame rate (~0.1 bits per pixel per frame, 192 kbps audio).
    The frame rate is measured from the video's decoded-frame counter while the panel is open

@@ -263,7 +263,7 @@ Looks like one of YouTube's own action-bar items (Like, Share, Remix): a 48px to
 - A row with a switch (`role="switch"`), off by default. On: the pane opens with the clip looping in a player of its own; the page's video pauses, and continues afterwards if it was playing.
 - Pane: 16:9 video, radius 8, "Loading preview…" until it plays; below it a pause button and "0:03 / 0:15".
 - Only an ad in the pane can be clicked. If the second player can't load, the page's video loops the clip instead and the pane closes.
-- Starting a save ends the preview.
+- Starting a save closes the preview, and the page's video goes on if it was playing. The save uses the pane's player unseen; the pane opens by itself only for an ad there, so it can be skipped.
 
 ### Save video
 The panel's **primary** action (Subscribe style). One button that changes in place (like Preview), so focus never has to move. Status (progress or error) goes **above** the button and notes go below it, so the button itself never moves: the panel is anchored to the bottom and grows upwards, so anything added below the button would push it up under the pointer. The idle, saving and converting notes must take the same height for this to hold: `.save > .note { min-height: 54px }` reserves 3 lines. The idle note is exactly 3 lines (1 + 2, see Idle note below); the saving and converting notes may not wrap past 3 at the narrowest panel (keep them short in CONTENT.md).

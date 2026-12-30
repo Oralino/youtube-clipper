@@ -7,7 +7,8 @@ import type { QualityInfo } from "./quality.ts";
 export const PLAYER_REQUEST = "clip-ext-player-request";
 export const PLAYER_REPLY = "clip-ext-player-reply";
 
-export type PlayerId = "movie_player" | "shorts-player";
+/** An element ID in the page, or "preview" for the player in the panel's frame (PreviewPane). */
+export type PlayerId = "movie_player" | "shorts-player" | "preview";
 
 export type PlayerRequest =
   | { action: "read"; player: PlayerId }

@@ -22,6 +22,8 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Pausing the video stopped a save (reported by the owner, 2026-12-30): saves now record the panel's
+      own player instead of the page's video. Not released yet
 - [x] A clip saved while the window was covered or minimised ran up to a second too long, and could fail
       to start; found in the signed-in test (2026-12-30). Not released yet
 - [x] A save hung when the video's quality changed: YouTube reloads the video then. The quality is now
