@@ -20,7 +20,7 @@ export default defineBackground(() => {
       let shown = -1;
       job = convertToMp4(
         new Blob([request.webm], { type: "video/webm" }),
-        request.bitrate,
+        request.video,
         (progress) => {
           // One message per whole percent is plenty for the progress bar.
           const percent = Math.floor(progress * 100);

@@ -16,15 +16,22 @@ export interface Mp4Conversion {
   cancel: () => void;
 }
 
+/** How to encode the MP4. Without `size`, the video keeps the size of the recording's first frame. */
+export interface Mp4Video {
+  bitrate: number;
+  size?: { width: number; height: number };
+}
+
 /**
- * Converts a recorded WebM to MP4 with the browser's own encoders: H.264 video at the recording's size
- * (no scaling), and AAC audio where the browser can encode it, otherwise the recording's Opus copied
- * as-is (Firefox has no AAC encoder). Used for Firefox (whose MediaRecorder can't write MP4) and for
- * Chrome when its MP4 recording fails. `preferSoftware` avoids a hardware H.264 encoder that fails.
+ * Converts a recorded WebM to MP4 with the browser's own encoders: H.264 video at the recording's
+ * size (scaled only if the quality changed while recording), and AAC audio where the browser can
+ * encode it, otherwise the recording's Opus copied as-is (Firefox has no AAC encoder). Used for
+ * Firefox (whose MediaRecorder can't write MP4) and for Chrome when its MP4 recording fails.
+ * `preferSoftware` avoids a hardware H.264 encoder that fails.
  */
 export function convertToMp4(
   webm: Blob,
-  videoBitrate: number,
+  { bitrate, size }: Mp4Video,
   onProgress: (progress: number) => void,
   { preferSoftware = false }: { preferSoftware?: boolean } = {},
 ): Mp4Conversion {
@@ -44,12 +51,14 @@ export function convertToMp4(
       conversion = await Conversion.init({
         input,
         output: new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target }),
-        // No width or height, so the video keeps the recording's size. `fit` locks the output to the
-        // first frame's size: if YouTube's "Auto" quality changes resolution mid-clip, later frames are
-        // fitted into it instead of breaking the encoder. It also rounds odd sizes to even for H.264.
+        // `fit` keeps one output size: if YouTube's "Auto" quality changes resolution mid-clip, all
+        // frames are fitted into it instead of breaking the encoder. That is the first frame's size
+        // unless `size` is given; the recorder gives the largest one played, so a clip that starts in
+        // low quality isn't shrunk to it. It also rounds odd sizes to even for H.264.
         video: {
           codec: "avc",
-          bitrate: videoBitrate,
+          bitrate,
+          ...size,
           fit: "contain",
           hardwareAcceleration: preferSoftware ? "prefer-software" : "no-preference",
         },

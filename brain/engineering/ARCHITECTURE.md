@@ -42,16 +42,23 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    to start at the end or when outside the range.
 5. **Save video** (`useClipRecorder`): `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
-   scaled to the playing resolution and frame rate (~0.1 bits per pixel per frame, 192 kbps audio). It
+   scaled to the playing resolution and frame rate (~0.1 bits per pixel per frame, 192 kbps audio).
+   The frame rate is measured from the video's decoded-frame counter while the panel is open
+   (`FrameRateMeter`, leaving out ads), and taken as 60 until a second has played: the captured track's own value is
+   missing in Firefox and always 30 for a paused video in Chrome. A WebM that will be converted is
+   recorded at twice the MP4's bitrate (at least enough for 1080p60, but held to about 500 MB for long
+   clips), so encoding twice loses little. It
    seeks to start, plays in real time, and stops at end. Pausing, seeking more than 1s, or an ad fails
    the save with a reason. The video's `loop` (set on Shorts) is switched off while saving, so a clip
    ending at the end of the video ends there instead of jumping back to 0.
 6. **Format:** Chromium records MP4 (H.264/AAC) and downloads it directly. If the MP4 recorder errors,
    delivers no data within 2.5s, or ends empty, the save restarts in WebM. Some PCs' hardware H.264
    encoder rejects the job even though `isTypeSupported` says yes: seen on Chrome 154 as `EncodingError`
-   with 0 bytes, 2026-09-24. Firefox always records WebM (VP8/Opus). WebM recordings are converted with
-   `convertToMp4` (Mediabunny file conversion with WebCodecs: H.264 with `fit: "contain"` for mid-clip
-   resolution changes; AAC if available, otherwise Opus copied):
+   with 0 bytes, 2026-09-24. The same restart happens when the
+   video's resolution changes while recording MP4, because Chrome's file then can't be decoded after
+   the change (Chrome 159, 2026-12-30). Firefox always records WebM (VP8/Opus). WebM recordings are converted with
+   `convertToMp4` (Mediabunny file conversion with WebCodecs: H.264 with `fit: "contain"` at the largest
+   resolution played, for mid-clip changes; AAC if available, otherwise Opus copied):
    - **Firefox:** in the background page, over a runtime port (disconnecting cancels). Conversion
      failed in Firefox's content script.
    - **Chrome:** in the content script with the software encoder, since the background is a service
@@ -99,10 +106,12 @@ after the first AMO upload.
 ## Known limits
 - Saving takes as long as the clip.
 - During a conversion (Firefox's, or Chrome's fallback, which runs in the YouTube tab itself), the
-  WebM and the MP4 are both in memory (~50 MB per minute at 1080p30 each), so very long clips can run
-  out of memory.
-- On "Auto" quality, the resolution can change mid-clip; the conversion fits later frames into the
-  first frame's size.
+  WebM (~190 MB per minute, up to about 500 MB, then ~95 MB per minute at 1080p60 for clips over 5
+  minutes) and the MP4 (~50 MB per minute at 1080p30, ~95 at 1080p60) are both in memory, so very long
+  clips can run out of memory.
+- On "Auto" quality, the resolution can change mid-clip. The MP4 gets the largest size played, so the
+  low-quality part is scaled up and stays soft. In Chrome the save also starts again from the clip's
+  start, once.
 - Firefox MP4s carry Opus audio (Firefox has no AAC encoder), which older iPhones may not play.
 - On Shorts, the Clip button also shows on ad Shorts (not detected yet). If the Shorts player marks
   an ad with `ad-showing`, the panel hides as on watch pages.

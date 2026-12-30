@@ -19,6 +19,15 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Stopping a save and starting another right away could break the new one: the old save woke up and
+      acted on it. Found in code review and reproduced in 1.1.1 in both browsers; each save now only
+      ends itself, and a recorder that won't start fails the save instead of leaving it on "Saving"
+      (2026-12-30). Not released yet
+- [x] Clips lost quality (reported by the owner, 2026-12-30). Firefox reports no frame rate, so 60 fps
+      videos were saved at half the intended bitrate, and encoding twice (WebM, then MP4) at that rate
+      added to it. A clip that started in low quality on "Auto" also stayed at that size in Firefox,
+      and came out corrupted in Chrome. Checked with the built extension against a 1080p60 reference:
+      Firefox 30.2 → 37.6 dB PSNR. Not released yet
 - [x] 1.1.1: save-time note under Save video; GitHub release (2026-09-25)
 - [x] Save-time note under Save video: saving plays the clip, so it takes the clip's length
       (owner request and approval, 2026-09-25)

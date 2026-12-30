@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
 import { CONVERT_PORT, type ConvertRequest, type ConvertResponse } from "./conversionMessages.ts";
-import type { Mp4Conversion } from "./convertToMp4.ts";
+import type { Mp4Conversion, Mp4Video } from "./convertToMp4.ts";
 
 /**
  * Runs `convertToMp4` in the background page (see entrypoints/background.ts) and reports back.
@@ -8,7 +8,7 @@ import type { Mp4Conversion } from "./convertToMp4.ts";
  */
 export function convertInBackground(
   webm: Blob,
-  bitrate: number,
+  video: Mp4Video,
   onProgress: (progress: number) => void,
 ): Mp4Conversion {
   const port = browser.runtime.connect({ name: CONVERT_PORT });
@@ -28,7 +28,7 @@ export function convertInBackground(
     webm
       .arrayBuffer()
       .then((buffer) => {
-        const request: ConvertRequest = { webm: buffer, bitrate };
+        const request: ConvertRequest = { webm: buffer, video };
         port.postMessage(request);
       })
       .catch(reject);

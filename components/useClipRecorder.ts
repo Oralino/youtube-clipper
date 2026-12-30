@@ -3,12 +3,14 @@ import {
   AUDIO_BPS,
   clipFileName,
   defaultClipName,
+  FrameRateMeter,
+  intermediateBitrate,
   pickRecordingType,
   videoBitrate,
   videoTitleFrom,
 } from "../lib/recording.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
-import { convertToMp4, type Mp4Conversion } from "../media/convertToMp4.ts";
+import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 
 /** `webm`: the MP4 conversion failed, so the recording was saved as WebM instead. */
 export type SaveFailure =
@@ -38,11 +40,11 @@ type CapturableVideo = HTMLVideoElement & {
 
 // Firefox's content scripts can't encode video, so Firefox converts in the background page. Chrome's
 // background is a service worker that can't receive the recording, so Chrome converts here, with the
-// software encoder: Chrome only converts when its hardware H.264 encoder has already failed.
+// software encoder: Chrome mostly converts because its hardware H.264 encoder has already failed.
 const convert: typeof convertInBackground = import.meta.env.FIREFOX
   ? convertInBackground
-  : (webm, bitrate, onProgress) =>
-      convertToMp4(webm, bitrate, onProgress, { preferSoftware: true });
+  : (webm, mp4Video, onProgress) =>
+      convertToMp4(webm, mp4Video, onProgress, { preferSoftware: true });
 
 const SAVED_MS = 2000;
 // Long clips get a progress announcement this often; shorter ones only at the start and end.
@@ -75,6 +77,7 @@ export default function useClipRecorder(
   // Set while a failed MP4 recording is shutting down before its WebM retry. `finish` is already
   // cleared then, so Stop saving and closing cancel the retry through this instead.
   const pendingRetry = useRef<{ cancelled: boolean } | null>(null);
+  const frameRate = useRef(new FrameRateMeter());
   const emit = useRef(onEvent);
   useEffect(() => {
     emit.current = onEvent;
@@ -89,6 +92,28 @@ export default function useClipRecorder(
     },
     [],
   );
+
+  // Runs from the moment the panel opens, so the frame rate is usually known before a save starts.
+  useEffect(() => {
+    const meter = frameRate.current;
+    const sample = () => {
+      if (video.seeking) return;
+      // Ads play in the same video element, often at another frame rate than the video.
+      if (adShowing(video)) return meter.skip();
+      meter.sample(video.currentTime, video.getVideoPlaybackQuality().totalVideoFrames);
+    };
+    const skip = () => meter.skip();
+    const reset = () => meter.reset();
+    reset();
+    video.addEventListener("timeupdate", sample);
+    video.addEventListener("seeking", skip);
+    video.addEventListener("resize", reset);
+    return () => {
+      video.removeEventListener("timeupdate", sample);
+      video.removeEventListener("seeking", skip);
+      video.removeEventListener("resize", reset);
+    };
+  }, [video]);
 
   function fail(reason: SaveFailure) {
     setStatus({ state: "failed", reason });
@@ -121,13 +146,13 @@ export default function useClipRecorder(
   /** Turns a WebM recording into an MP4; if that fails, the WebM is saved so the clip isn't lost. */
   function convertAndSave(
     webm: Blob,
-    bitrate: number,
+    mp4Video: Mp4Video,
     name: (extension: "mp4" | "webm") => string,
   ) {
     let shown = -1;
     setStatus({ state: "converting", progress: 0 });
     emit.current({ type: "converting" });
-    const job = convert(webm, bitrate, (progress) => {
+    const job = convert(webm, mp4Video, (progress) => {
       // Re-render per whole percent, not on every progress callback.
       const percent = Math.floor(progress * 100);
       if (percent > shown) {
@@ -154,7 +179,8 @@ export default function useClipRecorder(
 
   /**
    * `avoidMp4` is set when an MP4 recording just failed (some PCs' hardware H.264 encoder rejects the
-   * job, seen in Chrome 154): the save restarts in WebM and is converted to MP4 afterwards.
+   * job, seen in Chrome 154; and a quality change corrupts the file, seen in Chrome 159): the save
+   * restarts in WebM and is converted to MP4 afterwards.
    */
   async function save(start: number, end: number, typedName = "", avoidMp4 = false) {
     if (finish.current) return;
@@ -166,8 +192,7 @@ export default function useClipRecorder(
     const capture = capturable.captureStream ?? capturable.mozCaptureStream;
     if (!type || !capture) return fail("unsupported");
 
-    const player = video.closest(".html5-video-player");
-    const inAd = () => player?.classList.contains("ad-showing") ?? false;
+    const inAd = () => adShowing(video);
     if (inAd()) return fail("ad");
 
     let stream: MediaStream;
@@ -190,38 +215,47 @@ export default function useClipRecorder(
       audio.createMediaStreamSource(stream).connect(audio.destination);
     }
 
-    const bitrate = videoBitrate(
-      video.videoWidth,
-      video.videoHeight,
-      videoTrack.getSettings().frameRate,
-    );
-    let recorder: MediaRecorder;
-    try {
-      recorder = new MediaRecorder(stream, {
+    const total = end - start;
+    const createRecorder = () => {
+      const { videoWidth, videoHeight } = video;
+      const bitrate = videoBitrate(videoWidth, videoHeight, frameRate.current.fps);
+      const created = new MediaRecorder(stream, {
         mimeType: type.mimeType,
-        videoBitsPerSecond: bitrate,
+        videoBitsPerSecond:
+          type.extension === "mp4" ? bitrate : intermediateBitrate(bitrate, total),
         audioBitsPerSecond: AUDIO_BPS,
       });
+      created.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      created.onerror = (event) => recordingFailed((event as ErrorEvent).error ?? event);
+      return created;
+    };
+    const chunks: Blob[] = [];
+    let recorder: MediaRecorder;
+    try {
+      recorder = createRecorder();
     } catch {
       stream.getTracks().forEach((track) => track.stop());
       void audio?.close();
       return fail("unsupported");
     }
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    };
     // MP4 can fail at the encoder even when the browser says it's supported; WebM is the way out.
     const canRetry = type.extension === "mp4";
     const recordingFailed = (cause: unknown) => {
-      if (canRetry) return finish.current?.({ kind: "retry", cause });
+      if (canRetry) return endSave({ kind: "retry", cause });
       logError("recording", cause);
-      finish.current?.({ kind: "fail", reason: "failed" });
+      endSave({ kind: "fail", reason: "failed" });
     };
-    recorder.onerror = (event) => recordingFailed((event as ErrorEvent).error ?? event);
     let dataTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const total = end - start;
+    // What the MP4 needs if this recording is converted: the largest size and bitrate played.
+    let firstSize = { width: video.videoWidth, height: video.videoHeight };
+    let largestSize = firstSize;
+    let mp4Bitrate = 0;
+    const needBitrate = (fps?: number) => {
+      mp4Bitrate = Math.max(mp4Bitrate, videoBitrate(video.videoWidth, video.videoHeight, fps));
+    };
     let frame = 0;
     let lastQuarter = 0;
     let lastSecond = 0;
@@ -231,22 +265,40 @@ export default function useClipRecorder(
 
     const onPause = () => {
       if (video.ended) return;
-      finish.current?.({ kind: "fail", reason: inAd() ? "ad" : "paused" });
+      endSave({ kind: "fail", reason: inAd() ? "ad" : "paused" });
     };
     const onSeeking = () => {
-      if (inAd()) return finish.current?.({ kind: "fail", reason: "ad" });
+      if (inAd()) return endSave({ kind: "fail", reason: "ad" });
       if (Math.abs(video.currentTime - lastTime) > SKIP_THRESHOLD_S) {
-        finish.current?.({ kind: "fail", reason: "skipped" });
+        endSave({ kind: "fail", reason: "skipped" });
       }
     };
 
-    finish.current = (outcome) => {
+    const onResize = () => {
+      if (recorder.state === "inactive") return;
+      const { videoWidth: width, videoHeight: height } = video;
+      // Chrome's MP4 keeps the first size in its header, so later frames of another size are garbage.
+      if (canRetry) {
+        // A late event for the size already being recorded changes nothing.
+        if (width === firstSize.width && height === firstSize.height) return;
+        return recordingFailed(new Error("the quality changed while recording"));
+      }
+      if (width * height > largestSize.width * largestSize.height) largestSize = { width, height };
+      needBitrate();
+    };
+
+    // Ends this save, once. Everything in `save` goes through it and checks `isCurrent` after waiting,
+    // because a stopped or restarted save must not touch the one that replaced it.
+    const isCurrent = () => finish.current === endSave;
+    const endSave = (outcome: Outcome) => {
+      if (!isCurrent()) return;
       finish.current = null;
       video.loop = looped;
       clearTimeout(dataTimer);
       cancelAnimationFrame(frame);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("seeking", onSeeking);
+      video.removeEventListener("resize", onResize);
       const retry = outcome.kind === "retry" ? { cancelled: false } : null;
       if (retry) pendingRetry.current = retry;
       recorder.onstop = () => {
@@ -272,7 +324,11 @@ export default function useClipRecorder(
         const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
         const name = (extension: "mp4" | "webm") => clipFileName(typedName, fallback, extension);
         if (type.extension === "mp4") saved(blob, name("mp4"));
-        else convertAndSave(blob, bitrate, name);
+        else {
+          if (mp4Bitrate === 0) needBitrate();
+          const size = largestSize === firstSize ? undefined : largestSize;
+          convertAndSave(blob, { bitrate: mp4Bitrate, size }, name);
+        }
       };
       if (recorder.state !== "inactive") recorder.stop();
       else recorder.onstop?.(new Event("stop"));
@@ -290,6 +346,8 @@ export default function useClipRecorder(
         emit.current({ type: "stopped" });
       }
     };
+
+    finish.current = endSave;
 
     video.loop = false;
     setStatus({ state: "saving", elapsed: 0, total });
@@ -309,14 +367,26 @@ export default function useClipRecorder(
         );
       });
       video.currentTime = start;
-      if (!(await seeked)) {
+      const arrived = await seeked;
+      if (!isCurrent()) return;
+      if (!arrived) {
         logError("seeking to the start", new Error("no seeked event within 5s"));
-        return finish.current?.({ kind: "fail", reason: "failed" });
+        return endSave({ kind: "fail", reason: "failed" });
       }
     }
-    if (!finish.current) return;
 
-    recorder.start(1000);
+    // Seeking can bring in another quality, which needs another bitrate.
+    try {
+      if (video.videoWidth !== firstSize.width || video.videoHeight !== firstSize.height) {
+        firstSize = { width: video.videoWidth, height: video.videoHeight };
+        largestSize = firstSize;
+        recorder = createRecorder();
+      }
+      recorder.start(1000);
+    } catch (error) {
+      return recordingFailed(error);
+    }
+    video.addEventListener("resize", onResize);
     if (canRetry) {
       dataTimer = setTimeout(() => {
         if (chunks.length === 0) recordingFailed(new Error("no data from the MP4 encoder"));
@@ -325,24 +395,28 @@ export default function useClipRecorder(
     try {
       await video.play();
     } catch (error) {
+      // Ending the save pauses the video, which also lands here.
+      if (!isCurrent()) return;
       logError("starting playback", error);
-      return finish.current?.({ kind: "fail", reason: "failed" });
+      return endSave({ kind: "fail", reason: "failed" });
     }
-    if (!finish.current) return;
+    if (!isCurrent()) return;
     // Only now: pauses from before playback (like a preview stopping) aren't the user's.
     video.addEventListener("pause", onPause);
     video.addEventListener("seeking", onSeeking);
 
     frame = requestAnimationFrame(function check() {
-      if (!finish.current) return;
-      if (inAd()) return finish.current({ kind: "fail", reason: "ad" });
-      if (video.currentTime >= end || video.ended) return finish.current({ kind: "download" });
+      if (!isCurrent()) return;
+      if (inAd()) return endSave({ kind: "fail", reason: "ad" });
+      if (video.currentTime >= end || video.ended) return endSave({ kind: "download" });
       lastTime = video.currentTime;
       // Re-render about 4 times a second (like timeupdate), not every frame.
       const elapsed = Math.min(Math.max(video.currentTime - start, 0), total);
       const quarter = Math.floor(elapsed * 4);
       if (quarter > lastQuarter) {
         lastQuarter = quarter;
+        const { fps } = frameRate.current;
+        if (fps) needBitrate(fps);
         setStatus({ state: "saving", elapsed, total });
         const second = Math.floor(elapsed);
         if (second > lastSecond) {
@@ -381,6 +455,11 @@ type Outcome =
   | { kind: "retry"; cause: unknown }
   | { kind: "discard"; pause: boolean }
   | { kind: "fail"; reason: SaveFailure };
+
+/** Whether YouTube is playing an ad in this video element (used by the frame rate meter and saving). */
+function adShowing(video: HTMLVideoElement): boolean {
+  return video.closest(".html5-video-player")?.classList.contains("ad-showing") ?? false;
+}
 
 // A save that fails for an unexpected reason shows "Couldn't save the video"; this keeps the cause
 // findable in the page's console.
