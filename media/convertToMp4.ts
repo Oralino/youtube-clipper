@@ -9,6 +9,7 @@ import {
   WEBM,
 } from "mediabunny";
 import { AUDIO_BPS } from "../lib/recording.ts";
+import { createUpscaler } from "./upscaler.ts";
 
 export interface Mp4Conversion {
   /** Resolves with the MP4, or rejects if the conversion failed or was cancelled. */
@@ -20,20 +21,23 @@ export interface Mp4Conversion {
 export interface Mp4Video {
   bitrate: number;
   size?: { width: number; height: number };
+  /** Sharpen while enlarging to `size` (the panel's "Upscale"), instead of plain scaling. */
+  upscale?: boolean;
+  /** Avoid the hardware H.264 encoder, because it already failed on this recording. */
+  preferSoftware?: boolean;
 }
 
 /**
  * Converts a recorded WebM to MP4 with the browser's own encoders: H.264 video at the recording's
  * size (scaled only if the quality changed while recording), and AAC audio where the browser can
  * encode it, otherwise the recording's Opus copied as-is (Firefox has no AAC encoder). Used for
- * Firefox (whose MediaRecorder can't write MP4) and for Chrome when its MP4 recording fails.
- * `preferSoftware` avoids a hardware H.264 encoder that fails.
+ * Firefox (whose MediaRecorder can't write MP4), for Chrome when its MP4 recording fails, and for
+ * upscaling in both.
  */
 export function convertToMp4(
   webm: Blob,
-  { bitrate, size }: Mp4Video,
+  { bitrate, size, upscale = false, preferSoftware = false }: Mp4Video,
   onProgress: (progress: number) => void,
-  { preferSoftware = false }: { preferSoftware?: boolean } = {},
 ): Mp4Conversion {
   let conversion: Conversion | null = null;
   let cancelled = false;
@@ -47,7 +51,10 @@ export function convertToMp4(
     });
     const target = new BufferTarget();
     const input = new Input({ source: new BlobSource(webm), formats: [WEBM] });
+    let upscaler: ReturnType<typeof createUpscaler> = null;
     try {
+      if (upscale && size) upscaler = createUpscaler(size.width, size.height);
+      const scaler = upscaler;
       conversion = await Conversion.init({
         input,
         output: new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target }),
@@ -58,8 +65,22 @@ export function convertToMp4(
         video: {
           codec: "avc",
           bitrate,
-          ...size,
-          fit: "contain",
+          // The upscaler takes frames of any size and does the scaling itself. Without WebGL the
+          // browser's plain scaling still gives the size that was asked for.
+          ...(scaler && size
+            ? {
+                processedWidth: size.width,
+                processedHeight: size.height,
+                process: (sample) => {
+                  const frame = sample.toVideoFrame();
+                  try {
+                    return scaler.draw(frame);
+                  } finally {
+                    frame.close();
+                  }
+                },
+              }
+            : { ...size, fit: "contain" as const }),
           hardwareAcceleration: preferSoftware ? "prefer-software" : "no-preference",
         },
         audio: aac ? { codec: "aac", bitrate: AUDIO_BPS } : { codec: "opus" },
@@ -74,6 +95,7 @@ export function convertToMp4(
       if (!target.buffer) throw new Error("the conversion produced no file");
       return new Blob([target.buffer], { type: "video/mp4" });
     } finally {
+      upscaler?.dispose();
       input.dispose();
     }
   })();

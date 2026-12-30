@@ -38,8 +38,15 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    facts). Key and mouse events are isolated at the shadow host, because YouTube's shortcuts would
    otherwise act on them (typing "5" seeks to 50%; arrows change Shorts). Hidden with `data-ad` while
    the player (`.html5-video-player`) has `ad-showing`.
-4. **Preview** (`usePreviewLoop`): a requestAnimationFrame loop on the page's `<video>` that seeks back
-   to start at the end or when outside the range.
+4. **Preview** (`PreviewPane`): the watch page of the same video in a small same-origin iframe, reduced
+   to its `<video>` with an injected style and driven from here, so the page's own video isn't touched.
+   Loaded on first use and kept, paused, while the panel is open. If it isn't ready in 15s,
+   `usePreviewLoop` loops the clip in the page's video instead.
+   **Quality** (`media/playerQuality.ts`): the player's methods exist only in the page's world, so
+   `player.content.ts` (`world: "MAIN"`) calls them, and the two talk with DOM events carrying JSON
+   strings. Before a save, `holdQuality` sets the chosen quality (or pins the one playing, so "Auto"
+   can't change it) and waits until it's ready; `releaseQuality` puts the user's setting back, also on
+   `pagehide`, since YouTube remembers it.
 5. **Save video** (`useClipRecorder`): `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
    scaled to the playing resolution and frame rate (~0.1 bits per pixel per frame, 192 kbps audio).
@@ -50,7 +57,9 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    clips), so encoding twice loses little. It
    seeks to start, plays in real time, and stops at end. Pausing, seeking more than 1s, or an ad fails
    the save with a reason. The video's `loop` (set on Shorts) is switched off while saving, so a clip
-   ending at the end of the video ends there instead of jumping back to 0.
+   ending at the end of the video ends there instead of jumping back to 0. A quality change makes
+   YouTube reload the video (`emptied`), which cuts the recording off, so the save then fails with a
+   reason; before 1.1.2 it hung.
 6. **Format:** Chromium records MP4 (H.264/AAC) and downloads it directly. If the MP4 recorder errors,
    delivers no data within 2.5s, or ends empty, the save restarts in WebM. Some PCs' hardware H.264
    encoder rejects the job even though `isTypeSupported` says yes: seen on Chrome 154 as `EncodingError`
@@ -64,6 +73,9 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    - **Chrome:** in the content script with the software encoder, since the background is a service
      worker whose port can't carry the file. The choice is made at build time
      (`import.meta.env.FIREFOX`), so Mediabunny is only in Chrome's content script.
+
+   With **Upscale** on, both browsers record WebM, and `media/upscaler.ts` enlarges (Catmull-Rom) and
+   sharpens (contrast-adaptive) every frame with WebGL 2 during the conversion.
 
    If the conversion fails, the WebM is downloaded instead.
 7. **Download:** a temporary `<a download>` blob link, named by `clipFileName` (typed name or
@@ -87,11 +99,24 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
   (`button-view-model` items, 8px bottom padding each) and the sound thumbnail. The buttons' names are
   translated, so ours is placed by position (before the last `button-view-model`).
 - YouTube's colour variables there are hashed per build; the dark theme is `html[dark]`.
-- The page's `<video>` is used directly for seeking and playback; no YouTube internals.
+- The page's `<video>` is used directly for seeking and playback.
+
+## YouTube player facts (verified 2026-12-30, watch pages and Shorts, both browsers)
+- `getAvailableQualityData`, `getPlaybackQuality`, `getPreferredQuality` and `setPlaybackQualityRange`
+  on the player element read and set the quality. They are undocumented: without them the Quality row is
+  disabled and saving uses whatever plays. A set quality is stored in `yt-player-quality`.
+- A change by hand reloads the video: `emptied`, `resize`, then a seek back to the same time.
+- After a quality change only the part from the current time on is loaded, and a seek to just before it
+  can hang for good (`readyState` 1), with `currentTime` or the player's `seekTo`. That is where a clip of
+  something just watched starts. Landing 12s earlier first loads through it: `media/seek.ts`.
+- In a hidden or covered window YouTube loads nothing for a paused video, and the browser draws no
+  frames, so saving never relies on `requestAnimationFrame` alone.
+- The embedded player (`/embed/<id>`) refuses to run inside youtube.com (error 152), and the
+  youtube-nocookie.com one never loads there. The watch page in a frame works.
 
 ## Permissions and manifest
-Content scripts on `*://www.youtube.com/*` and `*://m.youtube.com/*` (the buttons show on www only), a
-background script, and no other permissions. The Firefox gecko ID is a random UUID; never change it
+Content scripts on `*://www.youtube.com/*` and `*://m.youtube.com/*` (the buttons show on www only), one
+more on www in the page's own world (`world: "MAIN"`, for the quality), a background script, and no other permissions. The Firefox gecko ID is a random UUID; never change it
 after the first AMO upload.
 
 ## Dev tooling quirks
@@ -109,9 +134,10 @@ after the first AMO upload.
   WebM (~190 MB per minute, up to about 500 MB, then ~95 MB per minute at 1080p60 for clips over 5
   minutes) and the MP4 (~50 MB per minute at 1080p30, ~95 at 1080p60) are both in memory, so very long
   clips can run out of memory.
-- On "Auto" quality, the resolution can change mid-clip. The MP4 gets the largest size played, so the
-  low-quality part is scaled up and stays soft. In Chrome the save also starts again from the clip's
-  start, once.
+- Changing the quality by hand during a save stops it.
+- The preview loads a second YouTube page: more data and memory, possibly its own ad, and it may count in
+  the watch history (not checked).
+- Upscaling can't add detail, and takes time after the recording, most of all to 4K.
 - Firefox MP4s carry Opus audio (Firefox has no AAC encoder), which older iPhones may not play.
 - On Shorts, the Clip button also shows on ad Shorts (not detected yet). If the Shorts player marks
   an ad with `ad-showing`, the panel hides as on watch pages.

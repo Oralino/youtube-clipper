@@ -9,13 +9,26 @@ interface SaveVideoProps {
   available: boolean;
   /** The clip's length in seconds, or null until the range is valid. */
   length: number | null;
+  /** The size being upscaled to, or null. */
+  upscale: number | null;
   onSave: () => void;
   onStop: () => void;
 }
 
-export default function SaveVideo({ status, available, length, onSave, onStop }: SaveVideoProps) {
-  // Converting to MP4 after recording counts as saving: the same Stop button and locked fields.
-  const saving = status.state === "saving" || status.state === "converting";
+/** Whether a save is running, in any of its steps; the panel's fields are locked then. */
+export function isSaving({ state }: SaveStatus): boolean {
+  return state === "preparing" || state === "saving" || state === "converting";
+}
+
+export default function SaveVideo({
+  status,
+  available,
+  length,
+  upscale,
+  onSave,
+  onStop,
+}: SaveVideoProps) {
+  const saving = isSaving(status);
   const inactive = !available && !saving;
   const noteId = saving ? "clip-save-saving-note" : "clip-save-idle-note";
   const describedBy = status.state === "failed" ? `clip-save-error ${noteId}` : noteId;
@@ -27,19 +40,29 @@ export default function SaveVideo({ status, available, length, onSave, onStop }:
       : { icon: "download" as const, label: STRINGS.save.button };
 
   const progress =
-    status.state === "saving"
-      ? {
-          text: STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
-          fraction: status.elapsed / status.total,
-        }
-      : status.state === "converting"
+    status.state === "preparing"
+      ? { text: STRINGS.save.preparing, fraction: 0 }
+      : status.state === "saving"
         ? {
-            text: STRINGS.save.converting(Math.floor(status.progress * 100)),
-            fraction: status.progress,
+            text: STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
+            fraction: status.elapsed / status.total,
           }
-        : null;
+        : status.state === "converting"
+          ? {
+              text:
+                upscale === null
+                  ? STRINGS.save.converting(Math.floor(status.progress * 100))
+                  : STRINGS.save.upscaling(upscale, Math.floor(status.progress * 100)),
+              fraction: status.progress,
+            }
+          : null;
   const savingNote =
-    status.state === "converting" ? STRINGS.save.convertingNote : STRINGS.save.savingNote;
+    status.state !== "converting"
+      ? STRINGS.save.savingNote
+      : upscale === null
+        ? STRINGS.save.convertingNote
+        : STRINGS.save.upscalingNote;
+  const timeNote = upscale === null ? STRINGS.save.timeNote : STRINGS.save.timeNoteUpscale;
 
   function handleClick() {
     if (saving) onStop();
@@ -69,24 +92,16 @@ export default function SaveVideo({ status, available, length, onSave, onStop }:
         aria-describedby={describedBy}
         onClick={handleClick}
       >
-        <Icon name={button.icon} />
+        <Icon name={button.icon} size={24} />
         {button.label}
       </button>
       <p id={noteId} className="note">
-        <Icon name="info" size={16} />
-        {saving ? (
-          savingNote
-        ) : (
-          <span>
-            {/* Saving records the clip as it plays, so it takes as long as the clip. */}
-            <span className="note-line">
-              {length === null
-                ? STRINGS.save.timeNoteNoRange
-                : STRINGS.save.timeNote(formatTime(length))}
-            </span>
-            <span className="note-line">{STRINGS.save.qualityNote}</span>
-          </span>
-        )}
+        {/* Saving records the clip as it plays, so it takes as long as the clip. */}
+        {saving
+          ? savingNote
+          : length === null
+            ? STRINGS.save.timeNoteNoRange
+            : timeNote(formatTime(length))}
       </p>
     </div>
   );

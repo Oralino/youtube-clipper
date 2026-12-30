@@ -9,8 +9,9 @@ A Firefox extension that lets you clip part of a YouTube video and save it as an
 ## Features
 - A **Clip** button in the YouTube player, and beside Shorts next to Share.
 - Set a start and end time, typed or taken from the current playback position.
-- Preview the clip before saving.
-- Save the clip as an MP4 at the quality and size you're watching, to share anywhere.
+- Preview the clip in the panel, without moving the video you're watching.
+- Save the clip as an MP4 at the quality you pick, to share anywhere.
+- Optionally upscale and sharpen it.
 
 No accounts and no servers: everything happens in your browser.
 

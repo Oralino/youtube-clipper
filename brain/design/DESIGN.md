@@ -1,6 +1,6 @@
 # DESIGN.md
 
-Visual source of truth, maintained by design-advisor. **Status: Approved by the owner (2026-09-24); accessibility-pass changes (Forced colours, Preview toggle, clip-length and error announcements) approved 2026-09-25. The Shorts sections (Layout, Shorts; Components, Shorts clip button) approved 2026-09-25. The save-time line in the Save video idle note approved 2026-09-25.** Open TODO (owner) items below are tracked in `TASKS.md`.
+Visual source of truth, maintained by design-advisor. **Status: Approved by the owner (2026-09-24); accessibility-pass changes (Forced colours, Preview toggle, clip-length and error announcements) approved 2026-09-25. The Shorts sections (Layout, Shorts; Components, Shorts clip button) approved 2026-09-25. The save-time line in the Save video idle note approved 2026-09-25.** The 1.1.2 panel (trim bar, menu rows, preview pane, 50% see-through) approved 2026-12-30 from `mockups/clip-panel.html`. Open TODO (owner) items below are tracked in `TASKS.md`.
 
 ## Constraints (decided)
 
@@ -13,7 +13,7 @@ Visual source of truth, maintained by design-advisor. **Status: Approved by the 
 
 ## Avoid
 
-- Purple/blue gradients, glassmorphism or backdrop blur, emoji icons, glow, and animation on everything.
+- Purple/blue gradients, emoji icons, blur or see-through surfaces other than the clip panel's own (owner decision, 2026-12-30), glow, and animation on everything.
 - Anything that fights YouTube: branded headers or logos inside the panel, custom fonts on youtube.com, heavy or coloured shadows, a new accent colour, a "card floating on the page" look.
 - YouTube's red anywhere in our UI. Red means "played" and "live" on YouTube.
 - Scissors as our icon. YouTube's native Clip feature uses scissors, and ours must not look like it.
@@ -21,7 +21,7 @@ Visual source of truth, maintained by design-advisor. **Status: Approved by the 
 
 ## Personality / direction
 
-A YouTube control, not an app. The panel looks like YouTube's own in-player menus: a flat, opaque dark rounded block over the video, with Roboto, pill buttons and the black/white "Subscribe" style for the one primary action (Save video). Numbers (times) are the content, so they get tabular figures and the clearest type. Silent when idle, with one small button in the player. It shows feedback only where the user is looking: the label on the button they just pressed.
+A YouTube control, not an app. The panel looks like YouTube's own in-player menus: a flat, dark, half see-through rounded block over the video, with Roboto, rows that open pages like the settings menu and the black/white "Subscribe" style for the one primary action (Save video). Numbers (times) are the content, so they get tabular figures and the clearest type. Silent when idle, with one small button in the player. It shows feedback only where the user is looking: the label on the button they just pressed.
 
 ## Layout
 
@@ -34,18 +34,16 @@ A YouTube control, not an app. The panel looks like YouTube's own in-player menu
 ### Clip panel
 An overlay inside the player in **every player mode** (default, theater and fullscreen), with one placement (owner decision, 2026-09-24).
 - Placement: inside `#movie_player`, anchored `right: 12px; bottom: 72px` (clears the progress bar and controls), `z-index: 70` (to verify in the owner's fullscreen check: the settings menu and the progress-bar thumbnail open above it, and `bottom: 72px` clears the enlarged scrubber).
-- Size: `width: min(360px, calc(100% - 24px))`, `max-height: calc(100% - 96px)`, scrolls inside. It shrinks to fit small players.
+- Size: `width: min(360px, calc(100% - 24px))`, `max-height: calc(100% - 84px)`. In small players the rows scroll and Save video stays in view. With the preview open: `min(800px, calc(100% - 24px))`, growing to the left so no control moves.
 - Theme: dark tokens always, even when YouTube is in light mode.
 - While open it covers the bottom-right of the video.
 - During ads (`#movie_player.ad-showing`): hidden without losing what was typed, and shown again when the ad ends. This keeps it off "Skip ad" and stops "Use current time" reading the ad's time. Implemented as a `data-ad` attribute on the host with `:host([data-ad]) { display: none !important }`.
 
 Why an overlay: opening and closing it never moves the video or the title, it behaves the same in all three modes, and it appears the way YouTube's own in-player menus do.
 
-Internal layout: a single column (the panel never gets wide enough for more). Each time group is one row (field plus "Use current time"; see the wrap rule below). The File name field is the last group in the fields block, `12px` below the End group (below End's error line when one shows). Keeping all the inputs together puts the actions in one stack below them, puts the field right under the times its placeholder is built from, and keeps everything that locks during saving in one block. Preview is full width, `12px` below the File name field. The Save video group comes last, `12px` below Preview; its button is full width. The two are separate groups because Save video is a different kind of action (slow, makes a file) and carries its own status and note. If a build leaves Save video out (Chrome store, see `TASKS.md`), the group is simply absent.
-- Padding `16px`. Row gap `12px`.
-- A time row stays on one line while it fits. In the narrowest players (the panel's inner width drops below the field plus the pill, about 252px) the pill wraps under the field: `.time-row { flex-wrap: wrap }`. This is static layout, so it never moves a control under the pointer.
+Internal layout, top to bottom: header (52px), trim bar, the two time fields, the rows (Preview, Quality, Upscale, File name; 40px each), then the Save video group. Quality, Upscale and File name open a page in place of the main one, with a back button and the same width. The preview pane sits to the left of all this.
 
-Focus order: Close → Start → Use current time (start) → End → Use current time (end) → File name → Preview → Save video (matches the visual order). When the panel opens, focus goes to Start. `Esc` closes the panel and returns focus to the clip button.
+Focus order matches the visual order. When the panel opens, focus goes to the trim bar's start handle; opening a page moves it to the chosen option (or the name field), and going back returns it to the row. `Esc` goes back from a page, and closes the panel from the main one, returning focus to the clip button.
 *Main session:* keydown events inside the panel must not reach YouTube's shortcuts. Otherwise typing "1:23" seeks the video, because number keys jump to 10%, 20% and so on.
 
 ### Shorts (owner decision 2026-09-25)
@@ -56,7 +54,8 @@ Same panel component, same dark tokens, same internal layout, focus order and be
   - Numbers: `right: 12px; width: min(360px, calc(100% - 24px))` as on watch pages. `bottom: 24px` (Shorts has no control bar at the bottom, only the thin progress bar on the bottom edge, which must stay reachable for seeking) and `max-height: calc(100% - 88px)` (keeps the top ~64px free for YouTube's play/pause, volume and fullscreen buttons). Set with a host attribute: `:host([data-surface="shorts"]) .panel { bottom: 24px; max-height: calc(100% - 88px); }`. Verify in dev Firefox that the scrubber's hover area fits below 24px; if not, raise `bottom` to clear it.
   - At a ~378px player the panel is 354px wide and fits without scrolling on a 672px-tall player. Shorter windows shrink the player; the panel then scrolls inside, as on watch pages.
   - If YouTube's narrow layout moves the action bar onto the video (verify the width at which it does), the panel must not cover it: in that layout use `right: 72px; width: min(360px, calc(100% - 84px))`, so the Clip button stays visible and pressable.
-- **Focus:** opening moves focus to Start; `Esc`, Close and the button return focus to the Shorts Clip button. Scrolling to another Short fires navigation, which closes the panel (and stops saving, as on watch pages); focus is not moved then, because the action bar is being rebuilt.
+- **Preview:** on top of the panel (200px tall, 9:16) instead of beside it.
+- **Focus:** opening moves focus to the start handle; `Esc`, Close and the button return focus to the Shorts Clip button. Scrolling to another Short fires navigation, which closes the panel (and stops saving, as on watch pages); focus is not moved then, because the action bar is being rebuilt.
 - **Keys:** the keydown rule above matters more here: Up/Down arrows move to the next Short, so arrows typed in the time or name fields must not reach YouTube.
 - **Ads:** Shorts ads are their own entries in the feed. Don't show the Clip button on an ad Short if it's detectable without YouTube internals (verify, for example the ad renderer or the "Sponsored" badge). If `#shorts-player` gets `.ad-showing`, use the same `data-ad` hiding as watch pages.
 - *Main session:* the Shorts `<video>` has `loop`, so a clip that ends at the video's end can be looped back to 0:00 before the pause. Treat that jump as the clip's end, not as "the video was skipped".
@@ -70,7 +69,7 @@ Use `font-variant-numeric: tabular-nums` on every time value.
 | Role | Size / line height | Weight |
 |---|---|---|
 | Panel title | 16px / 22px | 500 |
-| Field label ("Start", "End", "File name (optional)") | 12px / 16px | 500 |
+| Menu row label and value | 14px / 20px | 400, value in `--clip-text-secondary` |
 | Time input value | 14px / 20px | 400, tabular |
 | File name value and placeholder | 14px / 20px | 400 (not tabular) |
 | Clip-length readout (panel header) | 14px / 20px | 400, tabular, `--clip-text-secondary` |
@@ -84,78 +83,41 @@ Minimum size is 12px. Hierarchy comes from size, weight and the secondary colour
 
 Tokens use YouTube's own neutrals so the UI blends in. They keep the short `--clip-` prefix (it fits the name, Clipper for YouTube) and are defined on `:host` inside the shadow root.
 
-**Only the dark set is in use.** With the popup gone, no surface renders the light set: the panel is always dark and the clip button inherits YouTube's styling. `--clip-page` (the popup background) is also unused in both sets; the time field uses `--clip-field`. *Main session:* confirm nothing in the build reads the light values or `--clip-page`. If so, the light block, `--clip-page`, the `data-theme` switch and the table's Light column can go; say the word and design-advisor will collapse this section to one set.
+The panel is always dark, so there is one set (the unused light set was removed 2026-12-30).
 
 ```css
-/* Light: UNUSED since the popup was removed (2026-09-24) */
 :host {
-  color-scheme: light;
-  --clip-page: #ffffff;          /* unused (was the popup background) */
-  --clip-surface: #f2f2f2;       /* panel background (matches YouTube's description box) */
-  --clip-field: #ffffff;         /* time input background */
-  --clip-tonal: #e5e5e5;         /* secondary button */
-  --clip-tonal-hover: #d9d9d9;
-  --clip-text: #0f0f0f;
-  --clip-text-secondary: #606060;
-  --clip-border: #767676;        /* input border, meets 3:1 non-text contrast */
-  --clip-primary-bg: #0f0f0f;    /* the "Subscribe"-style primary button */
-  --clip-primary-bg-hover: #272727;
-  --clip-primary-text: #ffffff;
-  --clip-accent: #065fd4;        /* YouTube's link blue */
-  --clip-accent-subtle: #def1ff;
-  --clip-error: #cc0000;
-}
-
-/* Dark: the only set in use, on :host([data-theme="dark"]) */
-:host([data-theme="dark"]) {
-  color-scheme: dark;
-  --clip-page: #0f0f0f;
-  --clip-surface: #272727;
-  --clip-field: #0f0f0f;
-  --clip-tonal: #3f3f3f;
-  --clip-tonal-hover: #4d4d4d;
+  --clip-field: rgb(15 15 15 / 60%);
+  --clip-tonal: rgb(255 255 255 / 12%);        /* row hover, Stop saving, progress track */
+  --clip-tonal-hover: rgb(255 255 255 / 20%);
   --clip-text: #f1f1f1;
-  --clip-text-secondary: #aaaaaa;
-  --clip-border: #717171;
-  --clip-primary-bg: #f1f1f1;
+  --clip-text-secondary: #d6d6d6;
+  --clip-border: #a8a8a8;
+  --clip-primary-bg: #f1f1f1;                  /* the "Subscribe"-style primary button */
   --clip-primary-bg-hover: #d9d9d9;
   --clip-primary-text: #0f0f0f;
   --clip-accent: #3ea6ff;
-  --clip-accent-subtle: #263850;
-  --clip-error: #ff4e45;
+  --clip-error: #ffb8b3;
 }
 ```
 
-*Main session:* the clip panel's shadow host always sets `data-theme="dark"`.
+**Panel background:** 50% see-through (owner, 2026-12-30). A blurred copy of the video, darkened to 55%, with `rgb(15 15 15 / 50%)` over it, painted on a canvas (`PanelBackdrop.tsx`). It is painted, not `backdrop-filter`, because Firefox shows its "Pop out this video" button through a really transparent panel and that button takes the clicks. The darkening is what keeps text readable over a white video; don't remove it.
 
-**The accent (blue) is used only for:** focus rings and the pressed Preview state. It is never used for fills on large areas and never for the primary button.
+**The accent (blue) is used only for:** focus rings and the trim bar's playhead. Never for fills on large areas and never for the primary button.
 
 ### Contrast (WCAG 2.x ratios, AA: text 4.5:1, non-text 3:1)
+Worst case: a pure white video behind the panel (effective background `#4e4e4e`). Over anything darker every ratio is higher.
 
-The Light column and the "on page" rows are kept only until the light set is removed (see above). The Dark column is the one that ships.
+| Pair | Ratio |
+|---|---|
+| text | 7.4 |
+| text-secondary (values, notes) | 5.8 |
+| error | 5.1 |
+| border, trim track (non-text) | 3.5 |
+| accent: focus ring, playhead (non-text) | 3.2 |
+| primary-text on primary-bg | 17.0 |
 
-| Pair | Light | Dark |
-|---|---|---|
-| text on page | 19.2 | 17.0 |
-| text on surface | 17.1 | 13.2 |
-| text on field | 19.2 | 17.0 |
-| text on tonal | 15.2 | 9.3 |
-| text on tonal-hover | 13.6 | 7.5 |
-| text-secondary on page / field | 6.3 | 8.3 |
-| text-secondary on surface (notes, disabled buttons) | 5.6 | 6.4 |
-| primary-text on primary-bg | 19.2 | 17.0 |
-| primary-text on primary-bg-hover | 14.9 | 13.6 |
-| accent on page | 5.8 | 7.4 |
-| accent on surface | 5.2 | 5.8 |
-| accent on accent-subtle (pressed Preview) | 5.0 | 4.6 |
-| error on page / field | 5.9 | 5.9 |
-| error on surface | 5.3 | 4.6 |
-| border vs field (non-text) | 4.5 | 3.9 |
-| border vs surface (non-text) | 4.1 | 3.1 |
-| focus ring (accent) vs surface (non-text) | 5.2 | 5.8 |
-| progress fill (text) vs track (tonal) / vs surface (non-text) | 15.2 / 17.1 | 9.3 / 13.2 |
-
-The dark pairs at 4.6 pass with little margin. Don't lighten those backgrounds or darken those texts without re-checking. The clip button's `#eee` icon relies on YouTube's dark translucent control pill (older players: the bottom gradient), the same as the native buttons. Its tooltip has no box and relies on the native `text-shadow: 0 0 2px #000` over video. This is an accepted exception to the text/background rule, for parity with YouTube's own tooltip.
+Text also has a soft dark shadow (`0 0 3px rgb(0 0 0 / 70%)`). The clip button's `#eee` icon relies on YouTube's dark translucent control pill, the same as the native buttons. Its tooltip has no box and relies on the native `text-shadow: 0 0 2px #000` over video: an accepted exception, for parity with YouTube's own tooltip.
 
 ## Spacing, radius, elevation
 
@@ -163,25 +125,25 @@ The dark pairs at 4.6 pass with little margin. Don't lighten those backgrounds o
 - Pill buttons: horizontal padding `0 16px`.
 - Control height: `36px` for buttons, inputs and icon buttons (touch target ≥ 24px, so it meets 2.5.8).
 - Radius: panel `12px`. Inputs `8px`. Buttons are pills, `18px`. Icon buttons are circles, `50%`.
-- Elevation: **none**. The panel overlay is opaque `--clip-surface`, with no shadow and no blur.
+- Elevation: **none**, no shadow. The panel's background is described under Color.
 
 ## Components
 
 Shared states for every button and input:
 - **focus-visible:** `outline: 2px solid var(--clip-accent); outline-offset: 2px`.
 - **Hover:** changes the background token instantly (see Motion).
-- **Disabled:** loses its fill and changes to secondary text. It is never faded with opacity. `cursor: default`. Uses `aria-disabled` or `disabled`. One disabled look for every button, tonal or primary: `--clip-surface` background, 1px `--clip-tonal-hover` border, `--clip-text-secondary` text.
+- **Disabled:** loses its fill and changes to secondary text. It is never faded with opacity. `cursor: default`. Uses `aria-disabled` or `disabled`. One disabled look for every button, tonal or primary: no background, 1px `--clip-tonal-hover` border, `--clip-text-secondary` text.
 
 ### Forced colours
 Windows High Contrast replaces our colours, and backgrounds carry the button shapes, the pressed and disabled states and the progress fill. A small `@media (forced-colors: active)` block restores them with system colours only; sizes don't change (`box-sizing: border-box`).
 - Buttons (tonal, primary, close): `1px solid ButtonText` border. Hover has no forced-colours look (accepted).
 - Disabled: `GrayText` text, icon and border.
-- Pressed Preview: `Highlight` background, `HighlightText` text and icon. That is the system's own selected/pressed look, it reads as a filled state at a glance, and it can't be confused with the focus outline the way a thicker border could.
+- The panel is solid `Canvas` with a `CanvasText` border. The trim bar and the switch use `CanvasText`; the playhead and a switch that is on use `Highlight`.
 - Invalid time field: 2px border (padding 1px less, so the text doesn't move); the error message carries the meaning.
 - Locked fields: `GrayText` border.
 - Progress: track `1px solid CanvasText` on `Canvas`, fill `CanvasText`.
-- Focus: the outline stays; forced colours keep outlines. On the pressed Preview (which opts out below) it uses `CanvasText`, since the accent isn't a system colour.
-- `forced-color-adjust: none` only on the pressed Preview and the progress fill, as a guard so their system-colour backgrounds aren't overridden.
+- Focus: the outline stays; forced colours keep outlines.
+- `forced-color-adjust: none` only on the progress fill and the trim bar and switch parts, so their system-colour backgrounds aren't overridden.
 
 ### Icons
 - UI icons (panel) are simple line icons drawn for the project: 24×24 grid, `fill="none"`, `stroke="currentColor"`, stroke width 2, round caps and joins, `aria-hidden="true"`. They take the text colour of their control, including pressed and disabled.
@@ -276,32 +238,32 @@ Looks like one of YouTube's own action-bar items (Like, Share, Remix): a 48px to
 - Disabled: not shown, as for the player button.
 
 ### Clip panel
-- Region named by its heading (`aria-labelledby`). Background `--clip-surface`, radius 12, padding 16. All wording (heading, labels, accessible names) comes from CONTENT.md.
-- Header: the heading (panel title style), then the duration readout "0:22" in secondary text (with a visually hidden prefix so screen readers hear "Clip length 0:22"; wording in CONTENT.md, no visual change), then a close icon button (36px circle, transparent, hover `--clip-tonal`, 24px close icon in `--clip-text`, accessible name from CONTENT.md).
+- Region named by its heading (`aria-labelledby`). Radius 12. All wording comes from CONTENT.md.
+- Header: the heading, the length readout "0:22" in secondary text (with a visually hidden "Clip length"), and a close icon button (36px circle, hover `--clip-tonal`). A page's header has a back button instead and a 1px line below.
 
-### Time input + "Use current time"
-- Label above the field ("Start" or "End", field label style). The field is `104px` wide and 36px high, with `--clip-field` background, 1px `--clip-border`, radius 8 and padding `0 12px`. It accepts `m:ss` or `h:mm:ss`. Placeholder "0:00" in `--clip-text-secondary`.
-- To its right, 8px gap: a tonal pill "Use current time". Its accessible name starts with the visible label and adds the field (WCAG 2.5.3); wording in CONTENT.md.
-- Hover: field border changes to `--clip-text`. Focus-visible: the accent outline.
-- Locked (while saving): `readonly`, still focusable and readable. `--clip-surface` background, 1px `--clip-tonal-hover` border, text stays `--clip-text`, no hover change. "Use current time" uses the shared disabled style with `aria-disabled`. Styled with `.time-input:read-only`. It never needs to combine with Error, because saving needs a valid range.
-- Error (unparseable, end ≤ start, or past the video length): 2px `--clip-error` border (use `box-shadow: inset 0 0 0 1px` on top of the 1px border so the layout doesn't shift), `aria-invalid="true"`, and a 12px error message below in `--clip-error` linked by `aria-describedby`. Example: "End must be after start." Wording goes in CONTENT.md. The message takes 4px + 18px. Because the panel is anchored to the bottom, it pushes the content above it up (accepted: errors show only after the field is left, so the shift never happens under the user's typing). No space is reserved. When an error appears on leaving the field or after "Use current time", it is also announced once through the panel's polite status region (focus has already moved, so it would otherwise go unheard). Leaving or filling Start also announces the "End must be after start" it puts on End, if End has been left before. Never while typing.
-- Disabled: not used (see Locked).
+### Trim bar
+- A 4px track with the clip on it: a 24px band with 2px top and bottom lines in `--clip-text`, and a 14x32px handle at each end with a dark grip line. The grab area is 10px wider on the outside.
+- It shows only the stretch around the clip (at least 30s, or 2.5 times the clip), so long videos stay precise. The stretch holds still during a drag and re-centres after it.
+- Drag a handle to trim, or the band to move the clip. Whole seconds, 1s minimum. Each handle is a `slider`: arrows move 1s, Page Up/Down 10s.
+- Playhead: a 2px accent line at the current time of the preview, or of the video without one. While trimming, that player shows the frame at the moved edge.
+- A new panel starts with the next 15 seconds selected (the last 15 near the end).
 
-### File name field
-- Optional text field that names the saved file. The label above it uses the field label style, and the wording comes from CONTENT.md. The label says "optional", so there is **no hint line**. The placeholder shows the automatic name, and adding ".mp4" or cleaning out characters is unsurprising enough to stay silent.
-- Field: **full width** (`width: 100%`). Otherwise identical to the time input: 36px high, `--clip-field` background, 1px `--clip-border`, radius 8, padding `0 12px`, and the same hover, focus-visible and Locked (`:read-only`) styles. Not tabular. `autocomplete="off"`, `spellcheck="false"`, no `inputmode`.
-- Placeholder: the automatic name without ".mp4" (for example "Me at the zoo (0.05-0.12)"), or only the video title until the range is valid. Colour `--clip-text-secondary` (8.3:1 on the field, 6.4:1 on the locked surface). A long placeholder, or a long value when the field isn't focused, ends in an ellipsis (`text-overflow: ellipsis` on the input and on `::placeholder`). The screen reader gets the placeholder as the field's description, so no extra `aria-describedby` is needed.
-- `maxLength={80}`, matching the main session's cap, so what the field shows is what the file gets (a silent cut at save time would break that). The input's count includes a typed ".mp4", which is fine. The main session's cap must count the same way (UTF-16 code units, as `maxLength` does).
-- No error state. Characters Windows doesn't allow are removed at save time. A name with nothing left after cleaning gets the automatic name.
-- `Enter` does nothing (it must not start a save).
-- Locked while Saving and Converting, like the time fields. It keeps its value when the times change and clears when the panel closes.
+### Time fields
+- 80x36px, centred tabular figures, `--clip-field` background, 1px `--clip-border`, radius 8; Start at the left with its "use current time" icon button (target icon, tooltip) after it, End mirrored at the right. Hidden labels.
+- Accepts `m:ss` or `h:mm:ss`. Error: 2px `--clip-error` border, `aria-invalid`, one 12px message below both fields.
+- Locked while saving: `readonly`, no fill, softer border, as are the trim bar and rows (secondary text).
 
-### Preview toggle
-- Stays **tonal**: it's the check before the main action, so it sits one step below Save video. Loop icon plus "Preview".
-- A plain button, **not** `aria-pressed`: its label states the action and changes with the state, so the name alone tells the state (a changing name plus "pressed" reads badly, and a fixed name would break WCAG 2.5.3).
-- Pressed (looping): `data-active` on the button, `--clip-accent-subtle` background, `--clip-accent` text and icon, label "Stop preview".
-- Hover (unpressed): `--clip-tonal-hover`. No hover change while pressed.
-- Disabled (range invalid, or while saving): the shared disabled style. Starting a save ends a running preview.
+### Menu rows and pages
+- Row: 24px icon, label, value at the right in secondary text (ellipsis), 24px chevron. Hover `--clip-tonal`, focus ring inside the row.
+- Quality and Upscale pages: a `radiogroup`, 24px check on the chosen one, up/down arrows move, choosing goes back. A 12px note below.
+- Upscale lists only sizes above the chosen quality, and its row is disabled when there are none.
+- File name page: one full-width field; its placeholder is the automatic name, `maxLength` 80, `Enter` goes back.
+
+### Preview
+- A row with a switch (`role="switch"`), off by default. On: the pane opens with the clip looping in a player of its own; the page's video pauses, and continues afterwards if it was playing.
+- Pane: 16:9 video, radius 8, "Loading preview…" until it plays; below it a pause button and "0:03 / 0:15".
+- Only an ad in the pane can be clicked. If the second player can't load, the page's video loops the clip instead and the pane closes.
+- Starting a save ends the preview.
 
 ### Save video
 The panel's **primary** action (Subscribe style). One button that changes in place (like Preview), so focus never has to move. Status (progress or error) goes **above** the button and notes go below it, so the button itself never moves: the panel is anchored to the bottom and grows upwards, so anything added below the button would push it up under the pointer. The idle, saving and converting notes must take the same height for this to hold: `.save > .note { min-height: 54px }` reserves 3 lines. The idle note is exactly 3 lines (1 + 2, see Idle note below); the saving and converting notes may not wrap past 3 at the narrowest panel (keep them short in CONTENT.md).
@@ -316,10 +278,8 @@ The panel's **primary** action (Subscribe style). One button that changes in pla
 | Failed | Error line (field error style, `--clip-error`, linked by `aria-describedby`), 8px | Back to Idle (primary) immediately, so retry is one press | 8px: idle note |
 
 - Why Stop saving drops to tonal: stopping is a cancel, not the main action. The colour change marks the mode switch under the pointer, keeps the brightest element in the panel from inviting an accidental stop while the clip plays, and keeps the white button away from the white progress fill just above it. Width and height don't change, so nothing moves.
-- Idle note (Idle, Unavailable, Saved, Failed): one note block, one 16px info icon, two text parts stacked in one column beside it. 12px / 18px text, icon and text `--clip-text-secondary`, 8px gap to the icon. The whole block is linked to the button with `aria-describedby`, so both parts are read before pressing. It's a hint, not a warning: no colour, no weight change, never an error.
-  - **Save-time line** (first, 1 line): Save video plays the clip in real time while it records, so saving takes as long as the clip. With a valid range it states the clip's length (the same `formatTime(end − start)` as the header readout, tabular figures); without one it uses the length-free variant. Wording in CONTENT.md; both variants must fit on one line at the Shorts panel (354px, about 298px of text beside the icon), including an `h:mm:ss` length, so keep them to about 45 characters. It updates silently as the range changes (no announcement; the start announcement already says how long it takes), and because both variants are one line the note's height never changes, so nothing above it moves while the user types a time. In players so narrow that the panel drops below about 300px, a wrap is accepted, as for the other notes.
-  - **Quality text** (then, 2 lines): the recording follows the quality selected in YouTube's player, and on "Auto" the resolution can change mid-save. If the main session can tell that the player is on Auto without YouTube internals, show this part only then (the reserved 54px keeps the height; the empty space sits below the save-time line). Otherwise always show it.
-  - Why here and not elsewhere: it's where the eye lands just before pressing Save, and the button's description carries it to screen readers. The button label stays "Save video" (a time in the label would read as the clip, not the wait), and nothing is added above the button, where a line appearing when the range turns valid would push the fields up under the user's typing.
+- Idle note (Idle, Unavailable, Saved, Failed): one 12px / 18px line in `--clip-text-secondary` with the time the save takes (plus "time to upscale" when that's on), linked with `aria-describedby`. No icon. The note area is always two lines (36px) tall, so the button doesn't move.
+- Preparing (before Saving, while the player switches quality): looks like Saving, with an empty bar and "Getting the video ready…". Upscaling looks like Converting with its own wording.
 - Saving and converting notes: replace the whole idle note (the progress line now shows the time), same style, single text part.
 - Progress bar: full width, `4px` high, radius `2px`, track `--clip-tonal`, fill `--clip-text`. Fill uses `transform: scaleX(elapsed / length)` from the left, updated about 4 times a second (throttled; Chrome's `timeupdate` runs at about this rate anyway, so steps look the same in both browsers), no transition. `aria-hidden="true"`: the text line carries the value. Times are clip-relative (0:00 to the clip length), `m:ss` as elsewhere.
 - Converting (owner decision, see `REQUIREMENTS.md`): Firefox records WebM, so the finished recording is converted to MP4 in the browser, which takes a few seconds or more. It counts as saving: same button, same locks, same "closing stops it" rule; only the progress line, the bar's meaning and the note change. The video is already paused at the clip's end. The bar updates per whole percent (not throttled to 4 Hz; accepted, it's `aria-hidden` and has no transition). The percentage uses the save-progress role, so tabular figures keep the line from jittering. Chrome records MP4 directly and goes straight from Saving to Saved.

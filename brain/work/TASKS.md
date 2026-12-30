@@ -2,8 +2,11 @@
 Development tracker. Owner-only items are marked **(owner)**. Detailed history is in git.
 
 ## Current
-- [ ] **(owner)** Upload 1.1.1 to addons.mozilla.org (`.output/youtube-clipper-1.1.1-firefox.zip` and
-      `…-sources.zip`); 1.0.0 is still in review
+- [ ] 1.1.2: quality fix, resolution picker, new panel, separate preview, upscaler. Built and
+      tested on YouTube in Firefox (signed in, uBlock Origin on); left: **(owner)** a look, then the release
+- [ ] **(owner)** Upload 1.1.2 to addons.mozilla.org (skip 1.1.1, it has the quality bug); 1.0.0 is still
+      in review
+- [ ] **(owner)** New README screenshot: the old one shows the previous panel
 
 ## Next
 None planned.
@@ -19,6 +22,10 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] A clip saved while the window was covered or minimised ran up to a second too long, and could fail
+      to start; found in the signed-in test (2026-12-30). Not released yet
+- [x] A save hung when the video's quality changed: YouTube reloads the video then. The quality is now
+      held during a save, and a change by hand stops it with a message (2026-12-30). Not released yet
 - [x] Stopping a save and starting another right away could break the new one: the old save woke up and
       acted on it. Found in code review and reproduced in 1.1.1 in both browsers; each save now only
       ends itself, and a recorder that won't start fails the save instead of leaving it on "Saving"
