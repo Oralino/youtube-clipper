@@ -71,6 +71,7 @@ export default function PreviewPane({
     let loadedBy = performance.now() + LOAD_TIMEOUT_MS;
     let video: HTMLVideoElement | null = null;
     let lastPlay = 0;
+    let lastFocused: HTMLElement | null = null;
     let lastScrub: number | null = null;
     let wasLooping = false;
     let seekingSince = performance.now();
@@ -91,6 +92,11 @@ export default function PreviewPane({
       const player = page?.getElementById("movie_player");
       const inAd = player?.classList.contains("ad-showing") ?? false;
       setAd(inAd);
+      // YouTube's page focuses its player, which would take the keyboard (Esc, Tab) from the panel.
+      const root = frame.current?.getRootNode() as ShadowRoot | undefined;
+      const focused = root?.activeElement;
+      if (focused && focused !== frame.current) lastFocused = focused as HTMLElement;
+      else if (focused && !inAd) lastFocused?.focus({ preventScroll: true });
       const { range: clip, saving: inUse } = latest.current;
       const { scrubTo: scrub, playing: wanted } = latest.current;
       const current = player?.querySelector("video") ?? null;
