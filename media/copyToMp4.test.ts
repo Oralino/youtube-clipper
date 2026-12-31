@@ -154,6 +154,7 @@ describe("copyToMp4", () => {
       tracks: [],
       start: 0,
       end: 1,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     });
     await expect(result).rejects.toThrow(/nothing captured/i);
@@ -169,6 +170,7 @@ describe("copyToMp4", () => {
       ],
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 1920, height: 1080 },
     });
     await expect(result).rejects.toThrow(/1920x1080/);
@@ -192,6 +194,7 @@ describe("copyToMp4", () => {
       ],
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     });
     await expect(result).rejects.toThrow(/gap/i);
@@ -210,6 +213,7 @@ describe("copyToMp4", () => {
       tracks,
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     }).result;
     expect(ok.size).toBeGreaterThan(200);
@@ -219,9 +223,20 @@ describe("copyToMp4", () => {
         tracks,
         start: 0.2,
         end: 1.6,
+        endGap: 0.05,
         size: { width: 640, height: 360 },
       }).result,
     ).rejects.toThrow(/ends at/i);
+
+    // Up to the end of a video, where the picture stopped a little before the sound.
+    const late = copyToMp4({
+      tracks,
+      start: 0.2,
+      end: 1.6,
+      endGap: 0.5,
+      size: { width: 640, height: 360 },
+    });
+    expect((await late.result).size).toBeGreaterThan(200);
   });
 
   it("fails on non-AAC audio", async () => {
@@ -234,6 +249,7 @@ describe("copyToMp4", () => {
       ],
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     });
     await expect(result).rejects.toThrow(/non-AAC/i);
@@ -250,6 +266,7 @@ describe("copyToMp4", () => {
       ],
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     });
     await expect(result).rejects.toThrow(/duplicate|overlapping/i);
@@ -265,6 +282,7 @@ describe("copyToMp4", () => {
       ],
       start: 0.2,
       end: 1.5,
+      endGap: 0.05,
       size: { width: 640, height: 360 },
     };
 

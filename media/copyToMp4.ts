@@ -49,12 +49,13 @@ function isCopyVideoCodec(codec: string | null): codec is CopyVideoCodec {
 
 /**
  * Verifies selected packets have no duplicates, overlaps, or gaps > 0.05 s over `[start, end]`,
- * allowing the last packet to end up to 0.05 s before `end`. Returns an error reason, or null if clean.
+ * allowing the last packet to end up to `endGap` before `end`. Returns an error reason, or null if clean.
  */
 function validatePackets(
   packets: readonly EncodedPacket[],
   start: number,
   end: number,
+  endGap: number,
   container: "mp4" | "webm",
 ): string | null {
   if (packets.length === 0) return "no packets in clip range";
@@ -95,14 +96,14 @@ function validatePackets(
   let covered = first.end;
   for (let i = 1; i < ordered.length; i++) {
     const curr = ordered[i]!;
-    if (covered >= end - MAX_GAP_S) break;
+    if (covered >= end - endGap) break;
     if (curr.start > covered + MAX_GAP_S) {
       return `gap from ${covered.toFixed(3)}s to ${curr.start.toFixed(3)}s`;
     }
     if (curr.end > covered) covered = curr.end;
   }
 
-  if (covered < end - MAX_GAP_S) {
+  if (covered < end - endGap) {
     return `ends at ${covered.toFixed(3)}s (before ${end.toFixed(3)}s)`;
   }
   return null;
@@ -114,8 +115,7 @@ function validatePackets(
  */
 async function readVideoGroup(
   group: StreamGroup,
-  start: number,
-  end: number,
+  { start, end, endGap }: CopyJob,
   checkCancelled: () => void,
   registerInput: (input: Input) => void,
   unregisterInput: (input: Input) => void,
@@ -168,7 +168,7 @@ async function readVideoGroup(
     if (lastIdx < 0) return { ok: false, reason: "no video packets in clip range" };
 
     const packets = raw.slice(0, lastIdx + 1);
-    const reason = validatePackets(packets, start, end, group.container);
+    const reason = validatePackets(packets, start, end, endGap, group.container);
     if (reason) return { ok: false, reason: `video ${reason}` };
 
     let keptBytes = 0;
@@ -186,8 +186,7 @@ async function readVideoGroup(
  */
 async function readAudioGroup(
   group: StreamGroup,
-  start: number,
-  end: number,
+  { start, end, endGap }: CopyJob,
   usedBytes: number,
   checkCancelled: () => void,
   registerInput: (input: Input) => void,
@@ -236,7 +235,7 @@ async function readAudioGroup(
       packets.push(packet);
     }
 
-    const reason = validatePackets(packets, start, end, group.container);
+    const reason = validatePackets(packets, start, end, endGap, group.container);
     if (reason) return { ok: false, reason: `audio ${reason}` };
 
     return { ok: true, value: { config, packets, bytes } };
@@ -325,8 +324,7 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
       checkCancelled();
       const attempt = await readVideoGroup(
         group,
-        job.start,
-        job.end,
+        job,
         checkCancelled,
         registerInput,
         unregisterInput,
@@ -345,8 +343,7 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
       checkCancelled();
       const attempt = await readAudioGroup(
         group,
-        job.start,
-        job.end,
+        job,
         video.bytes,
         checkCancelled,
         registerInput,

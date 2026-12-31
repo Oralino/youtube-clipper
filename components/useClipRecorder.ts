@@ -16,7 +16,7 @@ import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 import { copyInBackground } from "../media/copyInBackground.ts";
-import { CaptureMissingError, copyStream } from "../media/copyStream.ts";
+import { copyStream } from "../media/copyStream.ts";
 import { copyToMp4 } from "../media/copyToMp4.ts";
 import { holdQuality, readQuality, releaseQuality } from "../media/playerQuality.ts";
 import { seekPaused } from "../media/seek.ts";
@@ -290,7 +290,7 @@ export default function useClipRecorder(
         return true;
       } catch (error) {
         if (attempt.cancelled) return true;
-        const retry = tries < COPY_TRIES && !(error instanceof CaptureMissingError);
+        const retry = tries < COPY_TRIES;
         const next = retry ? "trying again" : "recording it instead";
         console.warn(`[Clipper for YouTube] Couldn't copy the video; ${next}:`, error);
         if (!retry) return false;

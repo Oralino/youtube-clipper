@@ -63,7 +63,7 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
 
 - **Saving should lose no quality, and stay MP4** so it can be shared on Discord: YouTube's data is copied
   instead of recorded, up to 4K. 1440p and 4K play on fewer devices, and the panel says so. Recording stays
-  as the fallback. This replaces "at the recording's own size" for copies.
+  as the fallback, but an ad must not cause it: the save waits, and the ad can be skipped in the preview. This replaces "at the recording's own size" for copies.
 
 ## Out of scope
 Clip links and embed links; re-hosting on Streamable or Medal (neither has an upload API: Streamable's

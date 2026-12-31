@@ -27,20 +27,24 @@ export interface StreamRequest {
 const CHECK_MS = 100;
 // Nothing new loaded for this long: give up, so the clip can be recorded instead.
 const STALL_MS = 12_000;
+// On a slow connection a 4K clip comes in bursts, with pauses longer than that (12 Mbps, 2026-12-30).
+const SLOW_STALL_MS = 30_000;
 // The next stretch is asked for from this far before the end of the loaded one, so they join up.
 const OVERLAP_S = 1;
 // YouTube loads this much without being asked; less than that isn't worth a seek.
 const MIN_STEP_S = 3;
 // How long to go on loading when the data turns out not to be complete yet.
-const COMPLETE_MS = 8000;
+const COMPLETE_MS = 20_000;
 const RETRY_MS = 500;
+// Picture and sound rarely end together at the end of a video, so a clip that goes that far may lack this
+// much of one of them. Only once waiting hasn't brought more.
+const FRAME_GAP_S = 0.05;
+const LAST_GAP_S = 0.5;
+const LATE_DATA_MS = 2000;
 const SAME_LENGTH_S = 2;
 const MAX_ADS = 5;
 const REPLY_MS = 5000;
 const QUICK_REPLY_MS = 1000;
-
-/** The page has no capture script, as in a tab opened before the extension was installed or updated. */
-export class CaptureMissingError extends Error {}
 
 /**
  * Loads start→end of a video in a player of its own and gives the data YouTube sent to `join` (copyToMp4),
@@ -75,6 +79,7 @@ export async function copyStream(
   };
 
   let changed = performance.now();
+  let patience = STALL_MS;
   let inAd = false;
   let adTime = 0;
   /** Follows an ad in the player: it can be used then, and doesn't count as stalling while it plays. */
@@ -100,7 +105,7 @@ export async function copyStream(
       const value = check();
       keepFocus();
       if (value) return value;
-      if (performance.now() - changed > STALL_MS) throw new Error("the video stopped loading");
+      if (performance.now() - changed > patience) throw new Error("the video stopped loading");
       await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
     }
   };
@@ -117,6 +122,7 @@ export async function copyStream(
     video.currentTime = start;
     void video.play().catch(() => {});
     changed = performance.now();
+    patience = SLOW_STALL_MS;
     let loaded = start;
     let asked = start;
     return waitFor<true | "ad">(() => {
@@ -157,16 +163,19 @@ export async function copyStream(
       if (complete === "ad") continue;
 
       // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
-      const completeBy = performance.now() + COMPLETE_MS;
+      const loadedAt = performance.now();
+      const toTheEnd = end > video.duration - 1;
       while (!watchAd(video)) {
         const tracks = await askTracks(frame, REPLY_MS);
         if (isStopped()) return null;
         try {
           if (!tracks) throw new Error("the player's data wasn't captured");
-          return await join({ tracks, start, end, size });
+          const waited = performance.now() - loadedAt > LATE_DATA_MS;
+          const endGap = toTheEnd && waited ? LAST_GAP_S : FRAME_GAP_S;
+          return await join({ tracks, start, end, endGap, size });
         } catch (error) {
           if (isStopped()) return null;
-          if (performance.now() > completeBy) throw error;
+          if (performance.now() - loadedAt > COMPLETE_MS) throw error;
         }
         await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
         if (isStopped()) return null;
@@ -228,7 +237,7 @@ function askTracks(frame: HTMLIFrameElement, timeout: number): Promise<CapturedT
     };
     const timer = setTimeout(() => {
       finish();
-      reject(new CaptureMissingError("the capture script didn't answer"));
+      reject(new Error("the capture script didn't answer"));
     }, timeout);
     window.addEventListener("message", receive);
     frame.contentDocument?.dispatchEvent(new CustomEvent(CAPTURE_REQUEST, { bubbles: true }));

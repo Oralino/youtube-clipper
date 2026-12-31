@@ -52,17 +52,19 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    `pagehide`, since YouTube remembers it.
 5. **Save video, exact copy** (`useClipRecorder.copy`): tried first, unless Upscale is on, the video is live
    or YouTube lists no copyable format for the quality. Nothing is encoded, so nothing is lost.
-   - `copyStream` puts the watch page in a hidden same-origin frame whose name tells `capture.content.ts`
+   - `copyStream` puts the watch page in a same-origin frame, unseen in the preview pane, whose name tells `capture.content.ts`
      which format to allow. That script makes the browser claim only that format and AAC, and keeps every
      piece given to `SourceBuffer`. The format is H.264 if the quality has it (up to 1080p), else VP9, else
      AV1 (`copyCodec`); HDR is left out.
    - The frame's player is set to the quality and jumps ahead whenever a stretch is loaded, so this takes
-     seconds. Only the data of the media source playing at the end is used, so not an ad's.
+     seconds. Only the data of the media source playing at the end is used, and none while an ad shows.
+   - An ad there is waited out. The frame is then visible and usable over the preview, so the user can skip it
+     (`onAd`). Afterwards the player has a new source, so loading starts again.
    - `copyToMp4` (Firefox: in the background page) picks the packets from the keyframe before the start up
      to the end. It throws on any gap, repeat, wrong size or other sound format. The frames before the start
      are hidden by an edit list, and last one tick (1/57600 s) each because Firefox ignores edit lists.
-   - The preview and the page's video aren't used. If any of it fails, the reason goes to the console and the
-     clip is recorded as below.
+   - The preview and the page's video aren't used. If any of it fails, it's tried once more with a fresh player; then
+     the clip is recorded as below. The reasons go to the console.
 6. **Save video, recording** (the fallback, and Upscale): records the preview's player, muted (a muted video still records
    its sound), so the page's video can be watched, paused or skipped meanwhile. Only if it doesn't load is the page's
    video recorded; then pausing or skipping it stops the save. It uses `captureStream()` (or `mozCaptureStream()` in Firefox, whose
@@ -166,8 +168,9 @@ after the first AMO upload.
 ## Known limits
 - An exact copy above 1080p is VP9 in an MP4 (or AV1), which iPhones and some other devices may not play.
 - Copying holds the clip in memory, up to 1.5 GB of loaded data; above that the clip is recorded.
-- Copying loads another YouTube page, which can show an ad of its own; then the clip is recorded.
-- In a tab that was open when the extension was installed or updated, clips are recorded until it's reloaded.
+- Copying loads another YouTube page, which can show an ad of its own that has to be sat through or skipped.
+- In one test session (Firefox, 2026-12-30) the capture script never ran in the frames, so clips were recorded
+  until the page was reloaded. Not reproduced since, and the cause isn't known.
 - In Firefox, a paused copy can show a frame from before the clip's start until it plays.
 - A recording takes as long as the clip.
 - During a conversion (Firefox's, or Chrome's fallback, which runs in the YouTube tab itself), the

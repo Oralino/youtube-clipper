@@ -17,6 +17,11 @@ export interface CopyJob {
   tracks: CapturedTrack[];
   start: number;
   end: number;
+  /**
+   * How long before `end` the picture or sound may stop, in seconds. More than a frame only for a clip up to
+   * the end of the video, where one of them is often a bit shorter.
+   */
+  endGap: number;
   /** The size of the chosen quality: with several captured, only this one is used. */
   size: { width: number; height: number };
 }
