@@ -1,103 +1,138 @@
+<div align="center">
+
+<img src="assets/icon/icon.svg" alt="Clipper for YouTube icon" width="96" height="96">
+
 # Clipper for YouTube
-A Firefox extension that lets you clip part of a YouTube video and save it as an MP4 to share.
 
-> **Status:** version 1.1.2 works in Firefox and Chrome. <!-- x-release-please-version -->
-> Get it from [addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/), or see [Install](#install).
+**Clip any part of a YouTube video and save it as an MP4.**
 
-<img src="assets/store/1-create-clip.png" alt="The Create clip panel: a preview of the clip, a bar and fields for its start and end, Quality, Upscale and File name, and Save video" width="720">
+A button in the player, a preview, and a file that's ready to share. Up to 4K, for Firefox and Chrome.
+
+[![Firefox Add-ons](https://img.shields.io/amo/v/clipper-for-youtube?style=flat-square&label=Firefox%20Add-ons&labelColor=111111&color=3B9EFF)](https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/)
+[![Latest release](https://img.shields.io/github/v/release/Oralino/youtube-clipper?style=flat-square&label=release&labelColor=111111&color=3B9EFF)](https://github.com/Oralino/youtube-clipper/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/Oralino/youtube-clipper/ci.yml?branch=main&style=flat-square&label=CI&labelColor=111111)](https://github.com/Oralino/youtube-clipper/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3B9EFF?style=flat-square&labelColor=111111)](LICENSE)
+
+### [Add to Firefox](https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/) &nbsp;·&nbsp; [Download for Chrome](https://github.com/Oralino/youtube-clipper/releases/latest)
+
+[Features](#features) &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [How to use it](#how-to-use-it) &nbsp;|&nbsp; [Build from source](#build-from-source)
+
+<br>
+
+<img src="assets/store/1-create-clip.png" alt="The Create clip panel: a preview of the clip, a bar and fields for its start and end, Quality, Upscale and File name, and Save video" width="100%">
+
+</div>
+
+<br>
+
+## Why Clipper
+
+- **Fast.** A clip is copied from YouTube's own data instead of being recorded while it plays, so saving usually takes seconds.
+- **Sharp.** You get the quality YouTube has, up to 4K.
+- **Exact.** A clip starts and ends at the times you pick.
+- **Out of your way.** The video you're watching plays on while you preview and save.
+- **Private.** No account, no server and no tracking. Everything happens in your browser.
 
 ## Features
-- A **Clip** button in the YouTube player, and beside Shorts next to Share.
-- Set a start and end time, typed or taken from the current playback position.
-- Preview the clip in the panel and go through it with a slider, while the video you're watching plays on.
-- Save the clip as an MP4 at the quality you pick, up to 4K, to share anywhere. It's copied from YouTube's
-  own data, so it usually takes seconds and keeps YouTube's quality.
-- Optionally upscale and sharpen it, to at most 4K.
 
-<img src="assets/store/3-quality.png" alt="The Quality page, with every size the video has, from 2160p60 to 144p" width="410"> <img src="assets/store/4-upscale.png" alt="A clip being upscaled to 2160p, with its progress" width="410">
+### One button in the player
 
-No accounts and no servers: everything happens in your browser.
+**Clip** sits with YouTube's own player controls, and next to Share on Shorts. Click it and the panel opens over the video.
+
+<img src="assets/store/2-clip-button.png" alt="The Clip button, circled, in YouTube's player controls" width="100%">
+
+### Pick the quality
+
+Save at the quality you're watching or choose another, whatever the video plays at.
+
+<img src="assets/store/3-quality.png" alt="The Quality page, with every size the video has, from 2160p60 to 144p" width="100%">
+
+### Upscale and sharpen
+
+Enlarge a clip to as much as 4K on your own graphics card. It makes edges crisper, but can't add detail the video doesn't have.
+
+<img src="assets/store/4-upscale.png" alt="A clip being upscaled to 2160p, with its progress" width="100%">
+
+### And the rest
+
+| | |
+|---|---|
+| **Trim bar** | Drag the start and end, type them, or take the current time of the video |
+| **Preview** | Its own player, with a position slider and volume |
+| **MP4** | Ready to share, named after the video and the clip's times, or your own name |
+| **Progress** | One percentage from start to finish, and a button to stop |
+| **Keyboard** | Everything works without a mouse |
 
 ## Install
 
-<img src="assets/screenshots/addons-card.png" alt="Clipper for YouTube in Firefox's add-ons manager: the icon, the name and the description Clip part of a YouTube video and save it as an MP4, switched on" width="414">
-
 ### Firefox
-- **From [addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/)**: click
-  **Add to Firefox**. It updates automatically.
-- **Unsigned test build**, to try a version the store doesn't have yet: `youtube-clipper-<version>-firefox-unsigned.zip`
-  from the [latest release](../../releases/latest).
 
-  **Any Firefox, temporarily:** open `about:debugging` → **This Firefox** → **Load Temporary Add-on**
-  and pick the zip. It's removed when Firefox restarts.
-
-  **Permanently, in Firefox Developer Edition, Nightly or ESR** (regular Firefox doesn't allow
-  unsigned add-ons):
-
-  1. Open `about:config`, accept the warning, search for `xpinstall.signatures.required` and
-     double-click it so it shows `false`.
-  2. Rename the downloaded `.zip` so it ends in `.xpi` (it's the same file; Firefox's install dialog
-     only lists `.xpi` files). If Windows hides extensions, turn on **View → Show → File name
-     extensions** in File Explorer.
-  3. Open `about:addons`, click the gear icon (⚙) → **Install Add-on From File…**, pick the `.xpi` and
-     click **Add**.
-
-  It stays installed after restarts. Installing the version from the store replaces this one (same
-  extension ID), and you can then set `xpinstall.signatures.required` back to `true`.
+Get it from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/) and click **Add to Firefox**. It updates by itself.
 
 ### Chrome
-The Chrome Web Store doesn't allow extensions that save YouTube videos, so on Chrome you install it
-yourself from GitHub:
 
-1. Download `youtube-clipper-<version>-chrome.zip` from the
-   [latest release](../../releases/latest).
-2. Unzip it into a folder you'll keep. Chrome loads the extension from that folder, so don't delete it.
-3. Open `chrome://extensions` and turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the unzipped folder.
+The Chrome Web Store doesn't allow extensions that save YouTube videos, so you add it yourself:
 
-The clip button then appears on YouTube videos. Chrome doesn't update extensions installed this way.
-To update, download the new release, replace the folder's contents, and click the reload arrow on the
-extension's card in `chrome://extensions`.
+1. Download `youtube-clipper-<version>-chrome.zip` from the [latest release](https://github.com/Oralino/youtube-clipper/releases/latest) and unzip it into a folder you'll keep.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the folder.
 
-## Run from source
-Requirements: [Node.js](https://nodejs.org) 24 and Firefox.
+To update, replace the folder's contents with the new release and click the reload arrow on the extension's card.
 
-```bash
+**Status:** `v1.1.2`. See the [releases](https://github.com/Oralino/youtube-clipper/releases) for what's new. <!-- x-release-please-version -->
+
+## How to use it
+
+1. Open a video or a Short on youtube.com and click **Clip**.
+2. Set the start and end, and check the preview.
+3. Click **Save video**.
+
+**Good to know**
+
+- Some phones can't play 1440p and 4K clips. 1080p plays almost everywhere.
+- If YouTube shows an ad first, saving waits for it. You can skip it in the preview when YouTube allows it.
+- If a clip can't be copied, it's recorded as it plays, which takes as long as the clip.
+- Protected videos, such as some films and music, can't be saved.
+
+Only save videos you have the right to use.
+
+## Build from source
+
+Clipper is built with [WXT](https://wxt.dev), TypeScript and React, and makes its MP4s with [Mediabunny](https://mediabunny.dev). You need [Node.js](https://nodejs.org) 24.
+
+```
 npm install
-npm run dev
+npm run dev            # Firefox with the extension and hot reload (dev:chrome for Chrome)
+npm run build          # into .output/ (build:chrome for Chrome)
 ```
 
-`npm run dev` opens Firefox with the extension loaded and reloads it on every change.
+<details>
+<summary><b>Checks</b></summary>
 
-## Build
-```bash
-npm run build
+<br>
+
+CI runs these on every pull request.
+
+```
+npm run check          # types, lint, format, tests, the Firefox build and Mozilla's linter
+npm run build:chrome
 ```
 
-The build goes to `.output/`. To try it in your normal Firefox, open `about:debugging` →
-**This Firefox** → **Load Temporary Add-on**, and pick the `manifest.json` in the build folder.
+</details>
 
-## Usage
-1. Open a video or a Short on youtube.com.
-2. Click **Clip**: in the player controls on a video, or in the buttons beside a Short (under Share).
-3. Set the start and end, preview it, then **Save video** and share the MP4.
+<details>
+<summary><b>Releases</b></summary>
 
-<img src="assets/store/2-clip-button.png" alt="The Clip button, circled, in YouTube's player controls" width="600">
+<br>
 
-<img width="87" height="580" alt="youtube3" src="https://github.com/user-attachments/assets/1702cba1-c55c-4e6f-b338-03223399f240" />
-<img width="367" height="97" alt="youtube1" src="https://github.com/user-attachments/assets/79eb89a8-f1b3-4b99-8162-6950fda42c18" />
+Every merge to `main` with a `fix:` or `feat:` commit updates one open pull request, "chore: release X.Y.Z", with the next version number and the changelog. Merging it tags the version, builds the Chrome and Firefox zips and publishes the GitHub release. The version for Firefox Add-ons is uploaded by hand.
 
-## Tech
-[WXT](https://wxt.dev), TypeScript, React 19, plain CSS, Vitest, and
-[Mediabunny](https://mediabunny.dev) for making the MP4s. Manifest V3 for Firefox.
+</details>
 
-## Credits
-- [Mediabunny](https://github.com/Vanilagy/mediabunny) by Vanilagy, used unmodified under the
-  [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). Its source is available from that
-  repository and from npm.
-
-- The pictures show [True 4K HDR: Paint That Pours Itself, Shot in Macro](https://www.youtube.com/watch?v=ZGWZAU4VAFs)
-  by Ariel Grausbard, under the [Creative Commons Attribution licence](https://creativecommons.org/licenses/by/3.0/).
+How it works inside: [ARCHITECTURE.md](brain/engineering/ARCHITECTURE.md). What is planned: [TASKS.md](brain/work/TASKS.md).
 
 ## License
-[MIT](LICENSE). Mediabunny, bundled unmodified, stays under its own licence (see Credits).
+
+[MIT](LICENSE). Clipper isn't made or endorsed by YouTube or Google.
+
+[Mediabunny](https://github.com/Vanilagy/mediabunny) by Vanilagy is included unmodified under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/); its source is in that repository. The pictures show [True 4K HDR: Paint That Pours Itself, Shot in Macro](https://www.youtube.com/watch?v=ZGWZAU4VAFs) by Ariel Grausbard, under the [Creative Commons Attribution licence](https://creativecommons.org/licenses/by/3.0/).
