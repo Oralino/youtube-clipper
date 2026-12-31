@@ -41,7 +41,7 @@ export const STRINGS = {
     button: "Save video",
     stop: "Stop saving",
     progress: (elapsed: string, length: string) => `Saving ${elapsed} / ${length}`,
-    finishing: "Finishing the clip…",
+    copying: (percent: number) => `Saving… ${percent}%`,
     waitingForAd: "Waiting for an ad to end…",
     waitingForAdNote:
       "YouTube shows an ad first. You can skip it in the preview when YouTube allows it.",

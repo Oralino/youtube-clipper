@@ -69,6 +69,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
      and encoded with WebCodecs, and the file starts with a keyframe of its own. The rest isn't touched. The
      encoder's header gets YouTube's colour description, or the colours would change where the parts meet
      (`lib/h264.ts`; for VP9 4 bits in each keyframe, `lib/vp9.ts`). It gives up when it would take over 45 s.
+     Firefox's VP9 encoder is slow, so there up to four parts are encoded at the same time.
+   - The panel shows one percentage for all of it (`lib/saveProgress.ts`).
    - With **Upscale** on, `upscaleClip` decodes, enlarges (`upscaler.ts`) and encodes every frame as H.264
      instead, in the same background job in Firefox. The sound is still copied. If it fails, the clip is recorded.
    - AV1, and the others if `cleanStart` fails, keep the earlier frames, hidden by an edit list and lasting one
@@ -171,7 +173,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
   "realtime" at 4K, and no better at the bitrate used here.
 - Timers are slowed down in a hidden tab, codec events aren't: `encodeFrames` waits for the events.
 - Speed on the owner's PC: 10 s of 1080p60 to 4K takes about 8 s in Firefox and 10 s in Chrome; the start of a
-  4K60 clip (up to 5 s) at most 3 s in Chrome, and up to about 18 s in Firefox.
+  4K60 clip (3 s to encode, detailed video) about 5 s in Chrome and 12 to 15 s in Firefox, where one encoder
+  alone took 33 s.
 - Firefox's encoder gives each frame the time of the next one, and its `avcC` has a byte too many in the SPS;
   the headers inside the data are right.
 - Chrome's decoder crashes the tab when many frames are kept open.

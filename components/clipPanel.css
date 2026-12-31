@@ -592,6 +592,7 @@
 }
 
 .progress {
+  position: relative;
   height: 4px;
   margin: 8px 0;
   overflow: hidden;
@@ -603,6 +604,25 @@
   height: 100%;
   background: var(--clip-text);
   transform-origin: left;
+  transition: transform 300ms linear;
+}
+
+/* Something moves while the bar waits for YouTube or the encoder. */
+.progress::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 35%), transparent);
+  content: "";
+  animation: clip-progress-sheen 1.5s linear infinite;
+}
+
+@keyframes clip-progress-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .save > .field-error {
@@ -666,6 +686,14 @@ button:focus-visible,
   .panel {
     animation: none;
   }
+
+  .progress-fill {
+    transition: none;
+  }
+
+  .progress::after {
+    display: none;
+  }
 }
 
 /* Windows High Contrast and similar: backgrounds are replaced, so boundaries and states need
@@ -710,6 +738,10 @@ button:focus-visible,
   .progress {
     border: 1px solid CanvasText;
     background: Canvas;
+  }
+
+  .progress::after {
+    display: none;
   }
 
   .progress-fill,

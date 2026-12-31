@@ -33,6 +33,8 @@ export interface EncodedRun {
 
 // Decoders have few pictures to give out, and stop (or crash, in Chrome) when they aren't returned.
 const MAX_WAITING = 4;
+// Encoding a frame takes about this many times as long as decoding one.
+const ENCODE_COST = 4;
 const STALL_MS = 30_000;
 // Long enough to tell the encoder's speed, counted from its first frame: decoding up to there takes a while too.
 const TRIAL_MS = 4000;
@@ -63,7 +65,14 @@ export async function encodeFrames(
   let encoder: VideoEncoder | null = null;
   let count = 0;
   let encoded = 0;
+  let skipped = 0;
   let wake = () => {};
+  // Frames outside the clip are only decoded, which is quicker, but at 4K it still takes seconds.
+  const outside = packets.length - shown.length;
+  const report = () =>
+    options.onProgress?.(
+      (skipped + encoded * ENCODE_COST) / (outside + shown.length * ENCODE_COST),
+    );
   const fail = (error: Error) => {
     failure ??= error;
     wake();
@@ -72,7 +81,11 @@ export async function encodeFrames(
   const decoder = new VideoDecoder({
     output: (frame) => {
       if (frame.timestamp >= from && frame.timestamp <= to) waiting.push(frame);
-      else frame.close();
+      else {
+        frame.close();
+        skipped++;
+        report();
+      }
       wake();
     },
     error: fail,
@@ -91,7 +104,7 @@ export async function encodeFrames(
         encoded++;
         lastOutput = performance.now();
         firstOutput ??= lastOutput;
-        options.onProgress?.(encoded / shown.length);
+        report();
         wake();
       },
       error: fail,

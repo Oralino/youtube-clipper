@@ -383,7 +383,14 @@ export function copyToMp4(
       // keep the frames since the last one, hidden.
       try {
         const { codec, packets, config } = video;
-        const clean = await cleanStart(codec, packets, config, job.start, checkCancelled);
+        const clean = await cleanStart(
+          codec,
+          packets,
+          config,
+          job.start,
+          checkCancelled,
+          onProgress,
+        );
         if (clean) video = { ...video, ...clean };
       } catch (error) {
         checkCancelled();

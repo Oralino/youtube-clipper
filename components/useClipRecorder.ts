@@ -11,6 +11,7 @@ import {
   videoTitleFrom,
 } from "../lib/recording.ts";
 import { optionOf, fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import { copyProgress, type CopyStage, loadingPart } from "../lib/saveProgress.ts";
 import type { CopyJob } from "../lib/streamCapture.ts";
 import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
@@ -63,7 +64,8 @@ export type SaveStatus =
   | { state: "preparing" }
   /**
    * `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded.
-   * `ad`: the copy waits for an ad YouTube shows first. `finishing`: everything is loaded.
+   * `ad`: the copy waits for an ad YouTube shows first. `progress`: how far
+   * the whole save is, from 0 to 1; for a copy that goes on into `converting`.
    */
   | {
       state: "saving";
@@ -71,7 +73,7 @@ export type SaveStatus =
       total: number;
       copying: boolean;
       ad: boolean;
-      finishing?: boolean;
+      progress: number;
     }
   | { state: "converting"; progress: number }
   | { state: "saved" }
@@ -104,6 +106,8 @@ const joinStream: typeof copyInBackground = import.meta.env.FIREFOX ? copyInBack
 
 // A fresh player often gets what the last one didn't.
 const COPY_TRIES = 2;
+// How often the progress moves on while the copying player starts.
+const START_CHECK_MS = 250;
 const SAVED_MS = 2000;
 // Long clips get a progress announcement this often; shorter ones only at the start and end.
 const ANNOUNCE_EVERY_S = 30;
@@ -274,20 +278,34 @@ export default function useClipRecorder(
         : undefined;
 
     const total = end - start;
-    setStatus({ state: "saving", elapsed: 0, total, copying: true, ad: false });
+    let shown = -1;
+    // The bar never goes back, for example after an ad; only a new try starts over.
+    let reached = 0;
+    /** Re-renders per whole percent, unless something else changed too. */
+    const show = (stage: CopyStage, part: number, ad = false, changed = false) => {
+      const now = copyProgress(stage, part, { codec, upscaled: upscale !== undefined });
+      const progress = Math.max(now, reached);
+      reached = progress;
+      const percent = Math.floor(progress * 100);
+      if (attempt.cancelled || (percent === shown && !changed)) return;
+      shown = percent;
+      if (stage === "encoding" && upscale) return setStatus({ state: "converting", progress });
+      setStatus({ state: "saving", elapsed: progress * total, total, copying: true, ad, progress });
+    };
+    show("loading", 0, false, true);
     emit.current({ type: "started", total, copying: true });
+    let starting = true;
     // Kept in `conversion`, so Stop saving and closing the panel cancel it.
     const settle = (joining: CopyConversion) => {
       if (conversion.current === joining) conversion.current = null;
     };
     // Done as soon as the data is known to be all there, so the player doesn't stay for the encoding.
     const join = async (job: CopyJob) => {
-      let shown = 0;
+      let encoded = 0;
       const joining = joinStream({ ...job, upscale }, (progress) => {
-        const percent = Math.floor(progress * 100);
-        if (percent <= shown || attempt.cancelled) return;
-        shown = percent;
-        setStatus({ state: "converting", progress });
+        // Never back, when upscaling starts over with another encoder.
+        encoded = Math.max(encoded, progress);
+        show("encoding", encoded);
       });
       conversion.current = joining;
       try {
@@ -296,50 +314,65 @@ export default function useClipRecorder(
         settle(joining);
         throw error;
       }
+      starting = false;
+      show("encoding", encoded, false, true);
+      if (upscale && !attempt.cancelled) emit.current({ type: "converting" });
       return joining;
     };
     const { duration } = mainVideo;
-    const show = (elapsed: number, ad: boolean) => {
-      if (attempt.cancelled) return;
-      setStatus({ state: "saving", elapsed, total, copying: true, ad });
-      if (ad) emit.current({ type: "ad" });
+    // The player is starting, until its first data; again after an ad or a failed try.
+    let waitingSince = performance.now();
+    const startOver = () => {
+      waitingSince = performance.now();
+      starting = true;
+      show("loading", 0, false, true);
     };
-    for (let tries = 1; ; tries++) {
-      let loaded = false;
-      try {
-        const joining = await copyStream(
-          { videoId, start, end, duration, quality, codec, size },
-          request.copySlot.current,
-          join,
-          { onProgress: (elapsed) => show(elapsed, false), onAd: () => show(0, true) },
-          attempt.copying.signal,
-        );
-        if (!joining) return true;
-        loaded = true;
-        if (!attempt.cancelled) {
-          if (upscale) {
-            setStatus({ state: "converting", progress: 0 });
-            emit.current({ type: "converting" });
-          } else {
-            const done = { elapsed: total, total, copying: true, ad: false, finishing: true };
-            setStatus({ state: "saving", ...done });
-          }
+    const onProgress = (seconds: number) => {
+      if (seconds <= 0) return startOver();
+      starting = false;
+      show("loading", loadingPart(0, seconds / total));
+    };
+    const startTimer = setInterval(() => {
+      const waited = (performance.now() - waitingSince) / 1000;
+      if (starting) show("loading", loadingPart(waited, 0));
+    }, START_CHECK_MS);
+    const onAd = () => {
+      starting = false;
+      show("loading", 0, true, true);
+      if (!attempt.cancelled) emit.current({ type: "ad" });
+    };
+    try {
+      for (let tries = 1; ; tries++) {
+        let loaded = false;
+        try {
+          const joining = await copyStream(
+            { videoId, start, end, duration, quality, codec, size },
+            request.copySlot.current,
+            join,
+            { onProgress, onAd },
+            attempt.copying.signal,
+          );
+          if (!joining) return true;
+          loaded = true;
+          const mp4 = await joining.result.finally(() => settle(joining));
+          if (attempt.cancelled) return true;
+          preparing.current = null;
+          const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
+          saved(mp4, clipFileName(request.name, fallback, "mp4"));
+          return true;
+        } catch (error) {
+          if (attempt.cancelled) return true;
+          // Upscaling the same data again would only fail again.
+          const retry = tries < COPY_TRIES && !(loaded && upscale);
+          const next = retry ? "trying again" : "recording it instead";
+          console.warn(`[Clipper for YouTube] Couldn't copy the video; ${next}:`, error);
+          if (!retry) return false;
+          reached = 0;
+          startOver();
         }
-        const mp4 = await joining.result.finally(() => settle(joining));
-        if (attempt.cancelled) return true;
-        preparing.current = null;
-        const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
-        saved(mp4, clipFileName(request.name, fallback, "mp4"));
-        return true;
-      } catch (error) {
-        if (attempt.cancelled) return true;
-        // Upscaling the same data again would only fail again.
-        const retry = tries < COPY_TRIES && !(loaded && upscale);
-        const next = retry ? "trying again" : "recording it instead";
-        console.warn(`[Clipper for YouTube] Couldn't copy the video; ${next}:`, error);
-        if (!retry) return false;
-        show(0, false);
       }
+    } finally {
+      clearInterval(startTimer);
     }
   }
 
@@ -593,7 +626,7 @@ export default function useClipRecorder(
     finish.current = endSave;
 
     video.loop = false;
-    setStatus({ state: "saving", elapsed: 0, total, copying: false, ad: false });
+    setStatus({ state: "saving", elapsed: 0, total, copying: false, ad: false, progress: 0 });
     // A WebM retry continues the same save, so it isn't announced again.
     if (!avoidMp4) emit.current({ type: "started", total, copying: false });
     video.pause();
@@ -648,7 +681,8 @@ export default function useClipRecorder(
         lastQuarter = quarter;
         const fps = currentFps();
         if (fps) needBitrate(fps);
-        setStatus({ state: "saving", elapsed, total, copying: false, ad: false });
+        const progress = elapsed / total;
+        setStatus({ state: "saving", elapsed, total, copying: false, ad: false, progress });
         const second = Math.floor(elapsed);
         if (second > lastSecond) {
           lastSecond = second;

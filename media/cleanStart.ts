@@ -12,7 +12,14 @@ import {
   writeAvcC,
 } from "../lib/h264.ts";
 import { withVp9ColourOf } from "../lib/vp9.ts";
-import { bytesOf, encodeFrames, type EncodedRun, frameRateOf, toAvcRun } from "./encodeFrames.ts";
+import {
+  bytesOf,
+  encodeFrames,
+  type EncodeOptions,
+  type EncodedRun,
+  frameRateOf,
+  toAvcRun,
+} from "./encodeFrames.ts";
 import { createColourFixer } from "./trueColours.ts";
 
 /** Video packets in decoding order, and the header they need. */
@@ -32,6 +39,8 @@ const MIN_BPS = 5_000_000;
 const MAX_BPS = 40_000_000;
 // Firefox's encoder only keeps its bitrate on average, so it's restarted (see steadyEncoder.ts).
 const RESTART_S = 2;
+const MAX_PARTS = 4;
+const MIN_PART_FRAMES = 30;
 
 /**
  * Lets a copied clip start with a keyframe exactly at `start`: encodes the frames from there to the
@@ -46,6 +55,7 @@ export async function cleanStart(
   config: VideoDecoderConfig,
   start: number,
   checkCancelled: () => void,
+  onProgress: (progress: number) => void,
 ): Promise<EncodedVideo | null> {
   if (!packets.some((packet) => packet.timestamp < start - EPS)) return null;
   const { codedWidth: width, codedHeight: height } = config;
@@ -70,7 +80,7 @@ export async function cleanStart(
   const colours = createColourFixer(width, height);
   let runs: EncodedRun[];
   try {
-    runs = await encodeFrames(before, shown, config, {
+    runs = await encodeInParts(partsFor(codec, shown), before, config, {
       encoder: {
         ...encoderFor(codec, config),
         width,
@@ -83,6 +93,7 @@ export async function cleanStart(
       keyEvery: Infinity,
       maxMs: MAX_MS,
       checkCancelled,
+      onProgress,
     });
   } finally {
     colours.dispose();
@@ -90,6 +101,56 @@ export async function cleanStart(
   return codec === "avc"
     ? joinAvc(runs, shown, rest, config)
     : joinVp9(runs, shown, rest, config, before[0]!);
+}
+
+/** Only Firefox's VP9 encoder is slow enough (6 frames per second for a detailed 4K video) to need more than one. */
+function partsFor(codec: "avc" | "vp9", shown: EncodedPacket[]): EncodedPacket[][] {
+  const most = import.meta.env.FIREFOX && codec === "vp9" ? MAX_PARTS : 1;
+  const count = Math.max(1, Math.min(most, Math.floor(shown.length / MIN_PART_FRAMES)));
+  const size = Math.ceil(shown.length / count);
+  return Array.from({ length: count }, (_, part) => shown.slice(part * size, (part + 1) * size));
+}
+
+/**
+ * Encodes consecutive parts of the clip's start at the same time, because one encoder uses little of the
+ * processor. Each part decodes from the keyframe before the clip again, which is much quicker than encoding.
+ */
+async function encodeInParts(
+  parts: readonly EncodedPacket[][],
+  packets: readonly EncodedPacket[],
+  config: VideoDecoderConfig,
+  options: EncodeOptions,
+): Promise<EncodedRun[]> {
+  const progress = parts.map(() => 0);
+  let failed = false;
+  const encoded = await Promise.all(
+    parts.map(async (part, index) => {
+      const own = new Set(part);
+      const last = packets.findLastIndex((packet) => own.has(packet));
+      const first = parts.slice(0, index).reduce((sum, { length }) => sum + length, 0);
+      try {
+        const runs = await encodeFrames(packets.slice(0, last + 1), part, config, {
+          ...options,
+          checkCancelled: () => {
+            options.checkCancelled();
+            if (failed) throw new Error("another part failed");
+          },
+          onProgress: (value) => {
+            progress[index] = value;
+            options.onProgress?.(progress.reduce((sum, each) => sum + each, 0) / parts.length);
+          },
+        });
+        return runs.map((run) => ({
+          ...run,
+          samples: run.samples.map((sample) => ({ ...sample, frame: first + sample.frame })),
+        }));
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }),
+  );
+  return encoded.flat();
 }
 
 /** Whether the rest can be decoded from this packet on, without what was before it. */

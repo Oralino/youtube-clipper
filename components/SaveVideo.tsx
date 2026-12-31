@@ -57,10 +57,10 @@ export default function SaveVideo({
         ? {
             text: status.ad
               ? STRINGS.save.waitingForAd
-              : status.finishing
-                ? STRINGS.save.finishing
+              : status.copying
+                ? STRINGS.save.copying(Math.floor(status.progress * 100))
                 : STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
-            fraction: status.elapsed / status.total,
+            fraction: status.progress,
           }
         : status.state === "converting"
           ? {

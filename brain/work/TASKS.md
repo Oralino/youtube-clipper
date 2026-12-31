@@ -24,6 +24,8 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] The bar sat full at "Finishing the clip…" (reported by the owner, 2026-12-31, from 1440p up): now one
+      percentage for the whole save, and Firefox encodes the start almost three times as fast. Not released yet
 - [x] Upscaling starts from the copied clip instead of a real-time recording, with the sound copied (owner
       request, 2026-12-31). Checked on YouTube in both browsers: 15 s of 1080p to 4K took 6 to 9 s in Chrome and
       18 to 21 s in Firefox, with exact length and colours. Not released yet
