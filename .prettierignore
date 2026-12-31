@@ -2,3 +2,4 @@
 .output/
 .wxt/
 package-lock.json
+.github/release-please-manifest.json
