@@ -19,6 +19,7 @@ export const STRINGS = {
     previewMute: "Mute preview",
     previewUnmute: "Unmute preview",
     previewVolume: "Preview volume",
+    previewPosition: "Preview position",
     quality: "Quality",
     qualitySame: (label: string | null) => (label ? `Same as player (${label})` : "Same as player"),
     qualityNote: "The clip is saved at this quality, whatever the video you're watching plays at.",

@@ -24,6 +24,7 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] A slider under the preview to go through the clip (owner request, 2026-12-31). Not released yet
 - [x] Opening the panel no longer pauses the page's video, and the preview starts paused (owner request,
       2026-12-31). Not released yet
 - [x] The bar sat full at "Finishing the clip…" (reported by the owner, 2026-12-31, from 1440p up): now one

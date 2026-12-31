@@ -33,7 +33,7 @@ export default function PreviewVolume({ volume, muted, locked, onChange }: Previ
       </button>
       <input
         type="range"
-        className="volume-slider"
+        className="slider"
         min={0}
         max={100}
         step={5}
@@ -41,7 +41,7 @@ export default function PreviewVolume({ volume, muted, locked, onChange }: Previ
         aria-label={STRINGS.panel.previewVolume}
         aria-valuetext={`${percent}%`}
         aria-disabled={locked}
-        style={{ "--volume": `${percent}%` } as CSSProperties}
+        style={{ "--value": `${percent}%` } as CSSProperties}
         onChange={(event) => {
           const next = Number(event.target.value) / 100;
           // At 0 the last volume is kept, so the button brings it back.

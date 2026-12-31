@@ -6,6 +6,7 @@ import { RUN_UP_S } from "../media/seek.ts";
 import { adShowing } from "../media/ad.ts";
 import { showOnlyPlayer } from "../media/playerFrame.ts";
 import Icon from "./Icon.tsx";
+import PreviewSeek from "./PreviewSeek.tsx";
 import PreviewVolume from "./PreviewVolume.tsx";
 
 interface PreviewPaneProps {
@@ -37,6 +38,8 @@ const RETRY_PLAY_MS = 500;
 const HIDDEN_CHECK_MS = 200;
 const STUCK_MS = 1500;
 const SEEK_TOLERANCE_S = 0.5;
+// The clip's last frames: at its very end the preview would start over.
+const END_MARGIN_S = 0.05;
 
 /**
  * The clip in a player of its own, so ClipPanel's preview and saves never touch the page's video. It's the watch
@@ -66,6 +69,8 @@ export default function PreviewPane({
   const [pageVolume, setPageVolume] = useState(mainVideo.volume);
   const [pageSilences, setPageSilences] = useState(mainVideo.muted || !mainVideo.paused);
   const sound = chosen ?? { volume: pageVolume, muted: pageSilences };
+  // Where PreviewSeek wants the preview to go, until it's there; it stays paused while the thumb is held.
+  const seek = useRef<{ time: number; held: boolean } | null>(null);
   // Only the address the frame starts with: changing it would reload the frame.
   const [source] = useState(() => `/watch?v=${videoId}&t=${range.start}s`);
 
@@ -98,6 +103,7 @@ export default function PreviewPane({
     let lastPlay = 0;
     let lastFocused: HTMLElement | null = null;
     let lastScrub: number | null = null;
+    let lastSeek: number | null = null;
     let wasLooping = false;
     let lastStart: number | null = null;
     let seekingSince = performance.now();
@@ -166,9 +172,11 @@ export default function PreviewPane({
       if (!video || hiddenByAd || inAd) return;
       const showTime = (time: number) => {
         latest.current.onTime(time);
-        setShownTime(Math.floor(Math.min(Math.max(time - clip.start, 0), clip.end - clip.start)));
+        const inClip = Math.min(Math.max(time - clip.start, 0), clip.end - clip.start);
+        setShownTime(Math.round(inClip * 10) / 10);
       };
       if (inUse) {
+        seek.current = null;
         wasLooping = false;
         seekingSince = now;
         showTime(video.currentTime);
@@ -185,10 +193,12 @@ export default function PreviewPane({
       else if (now - seekingSince > STUCK_MS) {
         seekingSince = now;
         lastScrub = null;
+        lastSeek = null;
         video.currentTime = Math.max(0, video.currentTime - RUN_UP_S);
       }
 
       if (scrub !== null) {
+        seek.current = null;
         if (!video.paused) video.pause();
         // One seek at a time; the newest position is picked up when the last one lands.
         if (scrub !== lastScrub && !video.seeking) {
@@ -198,6 +208,19 @@ export default function PreviewPane({
         latest.current.onTime(scrub);
         return;
       }
+      const target = seek.current;
+      if (target) {
+        const { held } = target;
+        const to = Math.max(clip.start, Math.min(target.time, clip.end - END_MARGIN_S));
+        if (held && !video.paused) video.pause();
+        if (to !== lastSeek && !video.seeking) {
+          lastSeek = to;
+          video.currentTime = to;
+        } else if (!held && !video.seeking) seek.current = null;
+        showTime(to);
+        return;
+      }
+      lastSeek = null;
       const time = video.currentTime;
       // While paused it shows the clip's first frame, also after the start was changed.
       const moved = !wanted && clip.start !== lastStart;
@@ -247,6 +270,15 @@ export default function PreviewPane({
         )}
       </div>
       <div className="preview-bar">
+        <PreviewSeek
+          position={shownTime}
+          length={range.end - range.start}
+          locked={saving || !ready}
+          onSeek={(position, held) => {
+            seek.current = { time: range.start + position, held };
+            setShownTime(position);
+          }}
+        />
         <button
           type="button"
           className="icon-button"
@@ -259,7 +291,7 @@ export default function PreviewPane({
           <Icon name={playing ? "pause" : "play"} size={24} />
         </button>
         <span>
-          {formatTime(shownTime)} / {formatTime(range.end - range.start)}
+          {formatTime(Math.floor(shownTime))} / {formatTime(range.end - range.start)}
         </span>
         <PreviewVolume
           volume={sound.volume}
