@@ -24,6 +24,8 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Clips glitched at the start in VLC (reported by the owner, 2026-12-31): copies carried up to 5 seconds of
+      hidden frames. Now the clip starts with a keyframe of its own (up to 1080p). Not released yet
 - [x] Exact copies fell back to recording when YouTube showed an ad, at the end of a video, on slow connections
       with 4K, and when YouTube reloaded the player; all copy now (owner request, 2026-12-30; last batch on
       YouTube: 14 of 14, 6 with ads). Not released yet

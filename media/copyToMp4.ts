@@ -19,6 +19,7 @@ import {
   type RawCapturedTrack,
   type StreamGroup,
 } from "../lib/streamPieces.ts";
+import { cleanStart } from "./cleanStart.ts";
 import type { Mp4Conversion } from "./convertToMp4.ts";
 
 const EPS = 1e-4;
@@ -372,29 +373,50 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
     await output.start();
     checkCancelled();
 
+    // A start between keyframes: H.264 gets a keyframe of its own there. VP9 and AV1, and H.264 when that
+    // fails, keep the frames since the last one, hidden.
+    if (video.codec === "avc") {
+      try {
+        const clean = await cleanStart(video.packets, video.config, job.start, checkCancelled);
+        if (clean) video = { ...video, ...clean };
+      } catch (error) {
+        checkCancelled();
+        console.warn(
+          "[Clipper for YouTube] Couldn't encode the clip's start; it has hidden frames:",
+          error,
+        );
+      }
+    }
+    const { packets: videoPackets, config: videoConfig } = video;
+
     // Frames before `start` exist only so the decoder can reconstruct frames at `start`: squeeze
     // them into one tick (1/57600 s) each ending at 0 because Firefox ignores the edit list.
-    const hiddenTs = video.packets
-      .map((packet) => packet.timestamp)
-      .filter((ts) => ts < job.start - EPS)
-      .sort((a, b) => a - b);
+    const times = videoPackets.map((packet) => packet.timestamp).sort((a, b) => a - b);
+    const hiddenTs = times.filter((ts) => ts < job.start - EPS);
     const rank = new Map(hiddenTs.map((ts, index) => [ts, index]));
+    // The same for the few after `end` that the last ones are made from.
+    const length = job.end - job.start;
+    const lateRank = new Map(
+      times.filter((ts) => ts >= job.end - EPS).map((ts, index) => [ts, index]),
+    );
 
     const placeVideo = (packet: EncodedPacket) => {
       const hiddenIndex = rank.get(packet.timestamp);
       if (hiddenIndex !== undefined) {
         return { timestamp: (hiddenIndex - hiddenTs.length) * TICK, duration: TICK };
       }
+      const lateIndex = lateRank.get(packet.timestamp);
+      if (lateIndex !== undefined) return { timestamp: length + lateIndex * TICK, duration: TICK };
       return { timestamp: Math.max(0, packet.timestamp - job.start) };
     };
 
     const feedVideo = async () => {
       let first = true;
-      for (const packet of video.packets) {
+      for (const packet of videoPackets) {
         checkCancelled();
         await videoSource.add(
           packet.clone(placeVideo(packet)),
-          first ? { decoderConfig: video.config } : undefined,
+          first ? { decoderConfig: videoConfig } : undefined,
         );
         first = false;
       }

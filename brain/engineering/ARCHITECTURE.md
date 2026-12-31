@@ -61,8 +61,13 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    - An ad there is waited out. The frame is then visible and usable over the preview, so the user can skip it
      (`onAd`). Afterwards the player has a new source, so loading starts again.
    - `copyToMp4` (Firefox: in the background page) picks the packets from the keyframe before the start up
-     to the end. It throws on any gap, repeat, wrong size or other sound format. The frames before the start
-     are hidden by an edit list, and last one tick (1/57600 s) each because Firefox ignores edit lists.
+     to the end. It throws on any gap, repeat, wrong size or other sound format.
+   - `cleanStart` (H.264 only): a start between keyframes needs frames from before it, and VLC shows those
+     even when an edit list hides them. So the frames from the start to YouTube's next keyframe are decoded
+     and encoded with WebCodecs, and the file starts with a keyframe of its own. The rest isn't touched. The
+     encoder's header gets YouTube's colour description, or the colours would change where the parts meet.
+   - VP9 and AV1, and H.264 if that fails, keep the earlier frames, hidden by an edit list and lasting one
+     tick (1/57600 s) each, because older Firefox versions ignore edit lists too (bug 1735300).
    - The preview and the page's video aren't used. If any of it fails, it's tried once more with a fresh player; then
      the clip is recorded as below. The reasons go to the console.
 6. **Save video, recording** (the fallback, and Upscale): records the preview's player, muted (a muted video still records
@@ -151,6 +156,13 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
 - The watch page in a frame (preview or copy) sometimes reloads itself. A video of the discarded page still has
   `isConnected` true, so compare it with the one in the frame.
 
+## WebCodecs facts (verified 2026-12-31)
+- Firefox gives decoded frames as RGB, always converted with the BT.709 formula, and its encoder turns them
+  back with another one: `withTrueColours` does it instead.
+- Firefox's encoder gives each frame the time of the next one, and its `avcC` has a byte too many in the SPS;
+  the headers inside the data are right.
+- Chrome's decoder crashes the tab when many frames are kept open.
+
 ## Permissions and manifest
 Content scripts on `*://www.youtube.com/*` and `*://m.youtube.com/*` (the buttons show on www only), two
 more on www in the page's own world (`world: "MAIN"`: one for the quality, one in all frames for copying,
@@ -167,12 +179,12 @@ after the first AMO upload.
   (`dangerouslySetInnerHTML` and `<script>` creation, neither of which we use).
 
 ## Known limits
+- Clips above 1080p that start between keyframes still have hidden frames, which VLC shows in a flash.
 - An exact copy above 1080p is VP9 in an MP4 (or AV1), which iPhones and some other devices may not play.
 - Copying holds the clip in memory, up to 1.5 GB of loaded data; above that the clip is recorded.
 - Copying loads another YouTube page, which can show an ad of its own that has to be sat through or skipped.
 - In one test session (Firefox, 2026-12-30) the capture script never ran in the frames, so clips were recorded
   until the page was reloaded. Not reproduced since, and the cause isn't known.
-- In Firefox, a paused copy can show a frame from before the clip's start until it plays.
 - A recording takes as long as the clip.
 - During a conversion (Firefox's, or Chrome's fallback, which runs in the YouTube tab itself), the
   WebM (~190 MB per minute, up to about 500 MB, then ~95 MB per minute at 1080p60 for clips over 5

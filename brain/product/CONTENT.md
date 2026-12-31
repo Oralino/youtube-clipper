@@ -58,8 +58,8 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Saving note (copying) | You can keep watching. Closing this panel or changing video stops saving. |
 | Saving note (recording in the panel's own player) | Recording the clip as it plays. Closing this panel or changing video stops it. |
 | Saving note when the page's own video is recorded (the panel's player didn't load) | Let it play to the end. Pausing, skipping or closing this panel stops saving. |
-| Save-time note (copyable, H.264 / avc1) | Saves an exact copy, usually in a few seconds. |
-| Save-time note (copyable, non-avc1 codec) | Saves an exact copy, usually in a few seconds. Some phones can't play this quality. |
+| Save-time note (copyable, H.264 / avc1) | Saves YouTube's own quality, usually in a few seconds. |
+| Save-time note (copyable, non-avc1 codec) | Saves YouTube's own quality, usually in a few seconds. Some phones can't play this quality. |
 | Save-time note (recording, valid range) | Saving records the clip as it plays, so it takes {length}. |
 | Save-time note (recording, no valid range yet) | Saving takes as long as the clip. |
 | Save-time note with Upscale on | Saving records the clip as it plays, so it takes {length}, plus time to upscale. |

@@ -65,6 +65,11 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
   instead of recorded, up to 4K. 1440p and 4K play on fewer devices, and the panel says so. Recording stays
   as the fallback, but an ad must not cause it: the save waits, and the ad can be skipped in the preview. This replaces "at the recording's own size" for copies.
 
+## Owner decisions (2026-12-31)
+- **A clip starts exactly where the user chose, without a glitch in any player.** A lossless copy alone can't
+  do that: it needs hidden frames, which VLC shows in a flash. So up to 1080p the first 0 to 5 seconds, up to
+  YouTube's next keyframe, are encoded again and the rest stays an exact copy. Starting earlier was rejected.
+
 ## Out of scope
 Clip links and embed links; re-hosting on Streamable or Medal (neither has an upload API: Streamable's
 is read-only, Medal's only records local gameplay); a backend, accounts or a hosted player page; a

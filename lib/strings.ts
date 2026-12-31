@@ -49,9 +49,9 @@ export const STRINGS = {
     savingNoteRecord:
       "Recording the clip as it plays. Closing this panel or changing video stops it.",
     savingNoteMain: "Let it play to the end. Pausing, skipping or closing this panel stops saving.",
-    timeNoteCopy: "Saves an exact copy, usually in a few seconds.",
+    timeNoteCopy: "Saves YouTube's own quality, usually in a few seconds.",
     timeNoteCopyNonAvc:
-      "Saves an exact copy, usually in a few seconds. Some phones can't play this quality.",
+      "Saves YouTube's own quality, usually in a few seconds. Some phones can't play this quality.",
     timeNote: (length: string) => `Saving records the clip as it plays, so it takes ${length}.`,
     timeNoteUpscale: (length: string) =>
       `Saving records the clip as it plays, so it takes ${length}, plus time to upscale.`,
