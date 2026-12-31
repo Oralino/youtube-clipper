@@ -10,12 +10,13 @@ import {
   videoTitleFrom,
 } from "../lib/recording.ts";
 import { codecOf, fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import type { CopyJob } from "../lib/streamCapture.ts";
 import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 import { copyInBackground } from "../media/copyInBackground.ts";
-import { loadStream } from "../media/copyStream.ts";
+import { copyStream } from "../media/copyStream.ts";
 import { copyToMp4 } from "../media/copyToMp4.ts";
 import { holdQuality, readQuality, releaseQuality } from "../media/playerQuality.ts";
 import { seekPaused } from "../media/seek.ts";
@@ -234,7 +235,7 @@ export default function useClipRecorder(
   }
 
   /**
-   * Saves the clip as an exact copy of what YouTube sends: loadStream gets the data and copyToMp4 puts it
+   * Saves the clip as an exact copy of what YouTube sends: copyStream gets the data and copyToMp4 puts it
    * in an MP4. Returns false when that isn't possible, so `save` records the clip instead; true when it's
    * saved, or was stopped.
    */
@@ -251,29 +252,33 @@ export default function useClipRecorder(
     const total = end - start;
     setStatus({ state: "saving", elapsed: 0, total, copying: true });
     emit.current({ type: "started", total, copying: true });
-    let joining: Mp4Conversion | null = null;
+    // Kept in `conversion`, so Stop saving and closing the panel cancel it.
+    const join = async (job: CopyJob) => {
+      const joining = joinStream(job);
+      conversion.current = joining;
+      try {
+        return await joining.result;
+      } finally {
+        if (conversion.current === joining) conversion.current = null;
+      }
+    };
     try {
-      const job = await loadStream(
+      const mp4 = await copyStream(
         { videoId, start, end, quality, codec },
+        join,
         (elapsed) => {
           if (attempt.cancelled) return;
           setStatus({ state: "saving", elapsed, total, copying: true });
         },
         () => attempt.cancelled,
       );
-      if (!job || attempt.cancelled) return true;
-      joining = joinStream(job);
-      conversion.current = joining;
-      const mp4 = await joining.result;
-      if (attempt.cancelled || conversion.current !== joining) return true;
-      conversion.current = null;
+      if (!mp4 || attempt.cancelled) return true;
       preparing.current = null;
       const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
       saved(mp4, clipFileName(request.name, fallback, "mp4"));
       return true;
     } catch (error) {
       if (attempt.cancelled) return true;
-      if (conversion.current === joining) conversion.current = null;
       console.warn("[Clipper for YouTube] Couldn't copy the video; recording it instead:", error);
       return false;
     }

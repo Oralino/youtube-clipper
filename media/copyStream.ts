@@ -25,20 +25,24 @@ const STALL_MS = 12_000;
 const OVERLAP_S = 1;
 // YouTube loads this much without being asked; less than that isn't worth a seek.
 const MIN_STEP_S = 3;
+// How long to go on loading when the data turns out not to be complete yet.
+const COMPLETE_MS = 8000;
+const RETRY_MS = 500;
 const REPLY_MS = 5000;
 const QUICK_REPLY_MS = 1000;
 
 /**
- * Loads start→end of a video in a hidden player of its own and returns the data YouTube sent, for
- * copyToMp4. Used by useClipRecorder before it tries recording. The player jumps ahead as soon as a stretch
- * is loaded, so this is much faster than playing. Rejects if YouTube doesn't load it (an ad, another
- * format, a slow connection) and resolves null when stopped.
+ * Loads start→end of a video in a hidden player of its own and gives the data YouTube sent to `join`
+ * (copyToMp4), whose file it returns. Used by useClipRecorder before it tries recording. The player jumps
+ * ahead as soon as a stretch is loaded, so this is much faster than playing. Rejects if YouTube doesn't load
+ * it (an ad, another format, a slow connection) and resolves null when stopped.
  */
-export async function loadStream(
+export async function copyStream(
   { videoId, start, end, quality, codec }: StreamRequest,
+  join: (job: CopyJob) => Promise<Blob>,
   onProgress: (seconds: number) => void,
   isStopped: () => boolean,
-): Promise<CopyJob | null> {
+): Promise<Blob | null> {
   const frame = createFrame(videoId, start, codec);
   // YouTube's page focuses its player, which would take the keyboard from the panel.
   const focused = deepActiveElement();
@@ -95,8 +99,20 @@ export async function loadStream(
       return false;
     });
     if (!complete) return null;
-    const size = { width: video.videoWidth, height: video.videoHeight };
-    return { tracks: await takeTracks(frame), start, end, size };
+    // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
+    const completeBy = performance.now() + COMPLETE_MS;
+    for (;;) {
+      const size = { width: video.videoWidth, height: video.videoHeight };
+      const tracks = await takeTracks(frame);
+      if (isStopped()) return null;
+      try {
+        return await join({ tracks, start, end, size });
+      } catch (error) {
+        if (isStopped()) return null;
+        if (performance.now() > completeBy) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
   } finally {
     // Before the quality is given back, which would otherwise make this player load more.
     frame.remove();
