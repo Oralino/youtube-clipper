@@ -1,0 +1,47 @@
+# Builds the Chrome zip and the unsigned Firefox zip for a version tag, adds them to its draft release and
+# publishes it. Started by release-please.yml. The Firefox version signed by Mozilla is added by hand.
+name: Release
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: The tag is this version, and not published yet
+        run: |
+          [ "${{ github.ref_type }}" = tag ] || { echo "Run this on a v* tag."; exit 1; }
+          [ "v$(node -p 'require("./package.json").version')" = "$TAG" ] || { echo "package.json has another version than $TAG."; exit 1; }
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG has no draft release."; exit 1; }
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run zip
+      - run: npm run zip:chrome
+
+      - name: Add the files and publish
+        run: |
+          name="youtube-clipper-${TAG#v}"
+          mv ".output/$name-firefox.zip" ".output/$name-firefox-unsigned.zip"
+          gh release upload "$TAG" ".output/$name-chrome.zip" ".output/$name-firefox-unsigned.zip" --clobber
+          gh release view "$TAG" --json body --jq .body > notes.md
+          printf '\n## Install\nSee [Install](https://github.com/%s#install) in the README.\n' "$GITHUB_REPOSITORY" >> notes.md
+          gh release edit "$TAG" --title "Clipper for YouTube ${TAG#v}" --notes-file notes.md --draft=false --latest
