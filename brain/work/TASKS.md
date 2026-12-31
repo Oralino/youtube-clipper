@@ -11,7 +11,8 @@ Development tracker. Owner-only items are marked **(owner)**. Detailed history i
 - [ ] **(owner)** New README screenshot: the old one shows the previous panel
 
 ## Next
-None planned.
+- [ ] Upscale from the copied clip instead of a real-time recording (owner, 2026-12-31)
+- [ ] A clean start for 1440p and 4K clips, as up to 1080p, so VLC shows no hidden frames (owner, 2026-12-31)
 
 ## Launch (1.0.0 submitted to addons.mozilla.org, waiting for review)
 - [ ] **(owner)** Add the addons.mozilla.org link to `README.md` once the listing is live
