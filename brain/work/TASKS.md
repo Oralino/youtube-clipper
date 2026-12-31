@@ -24,6 +24,8 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Opening the panel no longer pauses the page's video, and the preview starts paused (owner request,
+      2026-12-31). Not released yet
 - [x] The bar sat full at "Finishing the clip…" (reported by the owner, 2026-12-31, from 1440p up): now one
       percentage for the whole save, and Firefox encodes the start almost three times as fast. Not released yet
 - [x] Upscaling starts from the copied clip instead of a real-time recording, with the sound copied (owner

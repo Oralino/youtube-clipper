@@ -260,9 +260,9 @@ Looks like one of YouTube's own action-bar items (Like, Share, Remix): a 48px to
 - File name page: one full-width field; its placeholder is the automatic name, `maxLength` 80, `Enter` goes back.
 
 ### Preview
-- Always on (owner, 2026-12-30): opening the panel pauses the page's video and loops the clip in a player of its own. The page's video goes on when the panel closes or a save starts, if it was playing. The preview is silent while the page's video plays, until the user sets its volume.
+- Always on (owner, 2026-12-30): the clip has a player of its own. Opening the panel leaves the page's video playing, and the preview starts paused on the clip's first frame (owner, 2026-12-31); Play loops the clip. The preview is silent while the page's video plays, until the user sets its volume.
 - Volume (owner, 2026-12-30): at the right of the bar, a 24px speaker button that mutes and a 72px slider: 4px track, `--clip-text` up to a 12px round thumb, `--clip-border` after it. Muted: the crossed-out speaker, and the slider at 0. Locked while a recording uses the preview, like the pause button. On Shorts it follows the time, on a line of its own where needed.
-- Pane: 16:9 video, radius 8, "Loading preview…" until it plays; below it a pause button and "0:03 / 0:15".
+- Pane: 16:9 video, radius 8, "Loading preview…" until it has a picture; below it a pause button and "0:03 / 0:15".
 - Only an ad in the pane can be clicked. If the second player can't load, the pane closes and the panel is 360px wide.
 - During a save the pane shows what's being recorded, silently, with its pause button disabled.
 - "Use current time" takes the page's video's time, not the preview's.

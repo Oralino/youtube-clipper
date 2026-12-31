@@ -59,9 +59,8 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   const ownVideo = useRef<HTMLVideoElement | null>(null);
   const ownUnavailable = useRef(false);
   const copySlot = useRef<HTMLDivElement | null>(null);
-  // Whether the page's video goes on by itself after a drag, or once the panel is done with it.
+  // Whether the page's video goes on by itself after a drag.
   const resumeAfterDrag = useRef(false);
-  const resumeMain = useRef(false);
   const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saver = useClipRecorder(video, handleSaveEvent);
   const saving = isSaving(saver.status);
@@ -89,24 +88,6 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   useEffect(() => {
     if (page === "name") nameInput.current?.focus();
   }, [page]);
-
-  // The preview plays as soon as the panel opens, so the page's video pauses. It goes on when the panel
-  // closes or a save starts, but only if nobody touched it in between.
-  useEffect(() => {
-    if (!video.paused) {
-      video.pause();
-      resumeMain.current = true;
-    }
-    const forget = () => (resumeMain.current = false);
-    video.addEventListener("play", forget);
-    video.addEventListener("seeking", forget);
-    return () => {
-      video.removeEventListener("play", forget);
-      video.removeEventListener("seeking", forget);
-      if (resumeMain.current) video.play().catch(() => {});
-      resumeMain.current = false;
-    };
-  }, [video]);
 
   function setTime(field: "start" | "end", text: string) {
     const start = field === "start" ? text : startText;
@@ -181,14 +162,8 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
     resumeAfterDrag.current = false;
   }
 
-  function letMainGoOn() {
-    if (resumeMain.current) video.play().catch(() => {});
-    resumeMain.current = false;
-  }
-
   function startSaving() {
     if (!range) return;
-    if (ownPlayer) letMainGoOn();
     void saver.save({ ...range, name: fileName, quality, upscale: upscaleTo, getSource, copySlot });
   }
 
@@ -275,7 +250,6 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
           onUnavailable={() => {
             ownUnavailable.current = true;
             setOwnPlayer(false);
-            letMainGoOn();
           }}
         />
       )}

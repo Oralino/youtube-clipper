@@ -58,7 +58,7 @@ export default function PreviewPane({
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [ad, setAd] = useState(false);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [shownTime, setShownTime] = useState(0);
   // Until the user picks something, the preview has the page's volume and one sound plays at a time:
   // it's silent while the page's video plays.
@@ -99,6 +99,7 @@ export default function PreviewPane({
     let lastFocused: HTMLElement | null = null;
     let lastScrub: number | null = null;
     let wasLooping = false;
+    let lastStart: number | null = null;
     let seekingSince = performance.now();
     let request = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,6 +125,8 @@ export default function PreviewPane({
       const { scrubTo: scrub, playing: wanted } = latest.current;
       const current = player?.querySelector("video") ?? null;
       if (inUse && current && !current.muted) current.muted = true;
+      // YouTube starts its player by itself, which it has to for loading, next to the page's video.
+      if (!video && current && !current.muted) current.muted = true;
       if (inAd) loadedBy = now + LOAD_TIMEOUT_MS;
       // The panel is hidden while the page's video shows an ad, so nothing may be heard from here.
       const hiddenByAd = !inUse && adShowing(mainVideo);
@@ -196,9 +199,12 @@ export default function PreviewPane({
         return;
       }
       const time = video.currentTime;
-      const outside = time >= clip.end || time < clip.start - SEEK_TOLERANCE_S;
+      // While paused it shows the clip's first frame, also after the start was changed.
+      const moved = !wanted && clip.start !== lastStart;
+      const outside = moved || time >= clip.end || time < clip.start - SEEK_TOLERANCE_S;
       if ((!wasLooping || lastScrub !== null || outside) && !video.seeking) {
         video.currentTime = clip.start;
+        lastStart = clip.start;
       }
       wasLooping = true;
       lastScrub = null;

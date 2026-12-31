@@ -66,6 +66,7 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
   as the fallback, but an ad must not cause it: the save waits, and the ad can be skipped in the preview. This replaces "at the recording's own size" for copies.
 
 ## Owner decisions (2026-12-31)
+- **Opening the panel doesn't pause the page's video,** and the preview starts paused.
 - **A clip starts exactly where the user chose, without a glitch in any player.** A lossless copy alone can't
   do that: it needs hidden frames, which VLC shows in a flash. So the first 0 to 5 seconds, up to
   YouTube's next keyframe, are encoded again and the rest stays an exact copy. Starting earlier was rejected.
