@@ -4,6 +4,8 @@ Development tracker. Owner-only items are marked **(owner)**. Detailed history i
 ## Current
 - [ ] 1.1.2: quality fix, resolution picker, new panel, separate preview, upscaler. Built and
       tested on YouTube in Firefox (signed in, uBlock Origin on); left: **(owner)** a look, then the release
+- [ ] Exact copies instead of recordings, up to 4K. Tested on YouTube in Firefox
+      (signed in) and Chrome; left: **(owner)** try 1080p, 1440p and 4K clips in Discord and on a phone
 - [ ] **(owner)** Upload 1.1.2 to addons.mozilla.org (skip 1.1.1, it has the quality bug); 1.0.0 is still
       in review
 - [ ] **(owner)** New README screenshot: the old one shows the previous panel
@@ -22,6 +24,9 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Recordings could wait forever and the preview stopped looping after YouTube reloaded the preview's page,
+      seen in a covered Firefox window; found while testing exact copies, also in the earlier 1.1.2 build
+      (2026-12-30). Not released yet
 - [x] Conversions over 30 seconds failed in Firefox and saved a WebM (reported by the owner with a 30s
       clip upscaled to 2160p, 2026-12-30): Firefox closed the background page. Not released yet
 - [x] Firefox clips turned blocky after a busy scene (reported by the owner, 2026-12-30): the MP4 encoder

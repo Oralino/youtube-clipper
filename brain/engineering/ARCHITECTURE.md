@@ -4,17 +4,19 @@ How the extension works. What it must do is in `REQUIREMENTS.md`; how it looks i
 ## Stack
 WXT 0.21 (Vite) building Manifest V3 for Firefox and Chrome · TypeScript (strict) · React 19 · plain
 CSS with custom properties · Vitest · [Mediabunny](https://mediabunny.dev) (MPL-2.0, unmodified) for
-converting WebM recordings to MP4 (Firefox, and Chrome's fallback) · Node 24 + npm. No backend, no storage, no API keys.
+copying YouTube's stream into an MP4, and converting WebM recordings (Firefox, and Chrome's fallback) · Node 24 + npm. No backend, no storage, no API keys.
 
 ## Layout
 ```
 entrypoints/
   youtube.content/     content script on www/m.youtube.com: index.ts (navigation), clipButton.ts (player),
                        shortsButton.ts (Shorts action bar), clipPanel.tsx
-  background.ts        background page (Firefox) / service worker (Chrome): converts WebM to MP4
+  capture.content.ts   page world, only in the hidden frame of a save: keeps the data YouTube's player loads
+  player.content.ts    page world: reads and sets the player's quality
+  background.ts        background page (Firefox) / service worker (Chrome): joins and converts to MP4
 components/            React panel: ClipPanel, TimeField, SaveVideo, Icon, TrimBar, PreviewPane, PanelBackdrop, menu parts, useClipRecorder
 lib/                   pure, unit-tested logic: time, clipForm, recording (format, bitrate, file names), videoId, strings
-media/                 browser-only media work: convertToMp4, convertInBackground, conversionMessages
+media/                 browser-only media work: copyStream, copyToMp4 (exact copies), convertToMp4 (recordings)
 brain/                 project docs: product/, design/, engineering/, work/ (see CLAUDE.md)
 assets/icon/           icon SVG sources (icon.svg for 48–128px, pixel-snapped icon-small.svg for 16–32px)
 assets/screenshots/    README screenshots
@@ -47,7 +49,20 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    strings. Before a save, `holdQuality` sets the chosen quality (or pins the one playing, so "Auto"
    can't change it) and waits until it's ready; `releaseQuality` puts the user's setting back, also on
    `pagehide`, since YouTube remembers it.
-5. **Save video** (`useClipRecorder`): records the preview's player, muted (a muted video still records
+5. **Save video, exact copy** (`useClipRecorder.copy`): tried first, unless Upscale is on, the video is live
+   or YouTube lists no copyable format for the quality. Nothing is encoded, so nothing is lost.
+   - `copyStream` puts the watch page in a hidden same-origin frame whose name tells `capture.content.ts`
+     which format to allow. That script makes the browser claim only that format and AAC, and keeps every
+     piece given to `SourceBuffer`. The format is H.264 if the quality has it (up to 1080p), else VP9, else
+     AV1 (`copyCodec`); HDR is left out.
+   - The frame's player is set to the quality and jumps ahead whenever a stretch is loaded, so this takes
+     seconds. Only the data of the media source playing at the end is used, so not an ad's.
+   - `copyToMp4` (Firefox: in the background page) picks the packets from the keyframe before the start up
+     to the end. It throws on any gap, repeat, wrong size or other sound format. The frames before the start
+     are hidden by an edit list, and last one tick (1/57600 s) each because Firefox ignores edit lists.
+   - The preview and the page's video aren't used. If any of it fails, the reason goes to the console and the
+     clip is recorded as below.
+6. **Save video, recording** (the fallback, and Upscale): records the preview's player, muted (a muted video still records
    its sound), so the page's video can be watched, paused or skipped meanwhile. Only if it doesn't load is the page's
    video recorded; then pausing or skipping it stops the save. It uses `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
@@ -62,7 +77,7 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    ending at the end of the video ends there instead of jumping back to 0. A quality change makes
    YouTube reload the video (`emptied`), which cuts the recording off, so the save then fails with a
    reason; before 1.1.2 it hung.
-6. **Format:** Chromium records MP4 (H.264/AAC) and downloads it directly. If the MP4 recorder errors,
+7. **Format of recordings:** Chromium records MP4 (H.264/AAC) and downloads it directly. If the MP4 recorder errors,
    delivers no data within 2.5s, or ends empty, the save restarts in WebM. Some PCs' hardware H.264
    encoder rejects the job even though `isTypeSupported` says yes: seen on Chrome 154 as `EncodingError`
    with 0 bytes, 2026-09-24. The same restart happens when the
@@ -85,7 +100,7 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    sharpens (contrast-adaptive) every frame with WebGL 2 during the conversion.
 
    If the conversion fails, the WebM is downloaded instead.
-7. **Download:** a temporary `<a download>` blob link, named by `clipFileName` (typed name or
+8. **Download:** a temporary `<a download>` blob link, named by `clipFileName` (typed name or
    `<title> (<start>-<end>)`, cleaned for Windows, capped at 80 characters, keeping the range).
 
 ## YouTube facts (verified 2026-09-24)
@@ -121,9 +136,21 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
 - The embedded player (`/embed/<id>`) refuses to run inside youtube.com (error 152), and the
   youtube-nocookie.com one never loads there. The watch page in a frame works.
 
+## YouTube stream facts (verified 2026-12-30, both browsers)
+- Up to 1080p there's H.264 in MP4 pieces; above that VP9 in WebM pieces, and for some videos AV1. Sound is
+  AAC or Opus. `getPlayerResponse().streamingData.adaptiveFormats` lists them (undocumented).
+- Each quality change makes a new `MediaSource`. The pieces carry the video's own times.
+- `buffered` already counts a piece that's still coming in.
+- YouTube's player doesn't start in Firefox when only AV1 is allowed, and Chrome wasn't offered AV1 above
+  1080p.
+- In a covered window Firefox runs timers about every 2 seconds, and a 2160p player can report no size.
+- The watch page in the preview's frame sometimes reloads itself. A video of the discarded page still has
+  `isConnected` true, so compare it with the one in the frame.
+
 ## Permissions and manifest
-Content scripts on `*://www.youtube.com/*` and `*://m.youtube.com/*` (the buttons show on www only), one
-more on www in the page's own world (`world: "MAIN"`, for the quality), a background script, and no other permissions. The Firefox gecko ID is a random UUID; never change it
+Content scripts on `*://www.youtube.com/*` and `*://m.youtube.com/*` (the buttons show on www only), two
+more on www in the page's own world (`world: "MAIN"`: one for the quality, one in all frames for copying,
+which does nothing outside our frame), a background script, and no other permissions. The Firefox gecko ID is a random UUID; never change it
 after the first AMO upload.
 
 ## Dev tooling quirks
@@ -136,7 +163,12 @@ after the first AMO upload.
   (`dangerouslySetInnerHTML` and `<script>` creation, neither of which we use).
 
 ## Known limits
-- Saving takes as long as the clip.
+- An exact copy above 1080p is VP9 in an MP4 (or AV1), which iPhones and some other devices may not play.
+- Copying holds the clip in memory, up to 1.5 GB of loaded data; above that the clip is recorded.
+- Copying loads another YouTube page, which can show an ad of its own; then the clip is recorded.
+- In a tab that was open when the extension was installed or updated, clips are recorded until it's reloaded.
+- In Firefox, a paused copy can show a frame from before the clip's start until it plays.
+- A recording takes as long as the clip.
 - During a conversion (Firefox's, or Chrome's fallback, which runs in the YouTube tab itself), the
   WebM (~190 MB per minute, up to about 500 MB, then ~95 MB per minute at 1080p60 for clips over 5
   minutes) and the MP4 (~50 MB per minute at 1080p30, ~95 at 1080p60) are both in memory, so very long

@@ -17,7 +17,8 @@ solo, MIT-licensed.
   - **Quality**, from what YouTube offers for the video; by default the one playing (1.1.2);
   - **Upscale**, off by default: enlarges and sharpens the clip (1.1.2);
   - an optional **File name**; empty means the automatic `<title> (<start>-<end>)`;
-  - **Save video**, which records start→end in real time and downloads an MP4.
+  - **Save video**, which downloads start→end as an MP4: an exact copy of YouTube's own data, or a real-time
+    recording when that isn't possible or Upscale is on.
 - Hidden during ads; closing the panel or changing video cancels a save.
 
 ## Acceptance criteria
@@ -57,6 +58,10 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
 - **Resolution picker and a sharpening upscaler.** AI upscaling was not chosen: much slower, a far bigger
   extension, and it may invent detail. This changes "at the recording's own size" above: that is
   still the default.
+
+- **Saving should lose no quality, and stay MP4** so it can be shared on Discord: YouTube's data is copied
+  instead of recorded, up to 4K. 1440p and 4K play on fewer devices, and the panel says so. Recording stays
+  as the fallback. This replaces "at the recording's own size" for copies.
 
 ## Out of scope
 Clip links and embed links; re-hosting on Streamable or Medal (neither has an upload API: Streamable's
