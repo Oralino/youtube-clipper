@@ -53,6 +53,8 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Button while saving | Stop saving |
 | Progress line | Saving {elapsed} / {length} |
 | Progress line while the player switches quality | Getting the video ready… |
+| Progress line while YouTube shows an ad before a copy | Waiting for an ad to end… |
+| Note / announcement then | YouTube shows an ad first. You can skip it in the preview when YouTube allows it. / Waiting for an ad to end. You can skip it in the preview. |
 | Saving note (copying) | You can keep watching. Closing this panel or changing video stops saving. |
 | Saving note (recording in the panel's own player) | Recording the clip as it plays. Closing this panel or changing video stops it. |
 | Saving note when the page's own video is recorded (the panel's player didn't load) | Let it play to the end. Pausing, skipping or closing this panel stops saving. |

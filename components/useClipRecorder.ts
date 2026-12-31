@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   AUDIO_BPS,
   clipFileName,
@@ -16,7 +16,7 @@ import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 import { copyInBackground } from "../media/copyInBackground.ts";
-import { copyStream } from "../media/copyStream.ts";
+import { CaptureMissingError, copyStream } from "../media/copyStream.ts";
 import { copyToMp4 } from "../media/copyToMp4.ts";
 import { holdQuality, readQuality, releaseQuality } from "../media/playerQuality.ts";
 import { seekPaused } from "../media/seek.ts";
@@ -41,6 +41,8 @@ export interface SaveSource {
 }
 
 export interface SaveRequest {
+  /** Where the player for an exact copy goes, so an ad in it can be seen; without one it stays hidden. */
+  copySlot: RefObject<HTMLElement | null>;
   /** Finds the player to record, which may still have to load. */
   getSource: (isStopped: () => boolean) => Promise<SaveSource>;
   start: number;
@@ -57,8 +59,8 @@ export type SaveStatus =
   | { state: "idle" }
   /** Waiting for the player to have the quality that will be saved. */
   | { state: "preparing" }
-  /** `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded. */
-  | { state: "saving"; elapsed: number; total: number; copying: boolean }
+  /** `ad`: the copy waits for an ad YouTube shows first. `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded. */
+  | { state: "saving"; elapsed: number; total: number; copying: boolean; ad: boolean }
   | { state: "converting"; progress: number }
   | { state: "saved" }
   | { state: "failed"; reason: SaveFailure };
@@ -67,6 +69,7 @@ export type SaveStatus =
 export type SaveEvent =
   | { type: "started"; total: number; copying: boolean }
   | { type: "progress"; elapsed: number; total: number }
+  | { type: "ad" }
   | { type: "converting" }
   | { type: "saved" }
   | { type: "stopped" }
@@ -87,6 +90,8 @@ const convert: typeof convertInBackground = import.meta.env.FIREFOX
 // Mediabunny is only in Firefox's background page, so a copied stream is put together there too.
 const joinStream: typeof copyInBackground = import.meta.env.FIREFOX ? copyInBackground : copyToMp4;
 
+// A fresh player often gets what the last one didn't.
+const COPY_TRIES = 2;
 const SAVED_MS = 2000;
 // Long clips get a progress announcement this often; shorter ones only at the start and end.
 const ANNOUNCE_EVERY_S = 30;
@@ -251,7 +256,7 @@ export default function useClipRecorder(
     if (!quality || !codec || !size || !videoId) return false;
 
     const total = end - start;
-    setStatus({ state: "saving", elapsed: 0, total, copying: true });
+    setStatus({ state: "saving", elapsed: 0, total, copying: true, ad: false });
     emit.current({ type: "started", total, copying: true });
     // Kept in `conversion`, so Stop saving and closing the panel cancel it.
     const join = async (job: CopyJob) => {
@@ -263,25 +268,34 @@ export default function useClipRecorder(
         if (conversion.current === joining) conversion.current = null;
       }
     };
-    try {
-      const mp4 = await copyStream(
-        { videoId, start, end, quality, codec, size },
-        join,
-        (elapsed) => {
-          if (attempt.cancelled) return;
-          setStatus({ state: "saving", elapsed, total, copying: true });
-        },
-        attempt.copying.signal,
-      );
-      if (!mp4 || attempt.cancelled) return true;
-      preparing.current = null;
-      const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
-      saved(mp4, clipFileName(request.name, fallback, "mp4"));
-      return true;
-    } catch (error) {
-      if (attempt.cancelled) return true;
-      console.warn("[Clipper for YouTube] Couldn't copy the video; recording it instead:", error);
-      return false;
+    const { duration } = mainVideo;
+    const show = (elapsed: number, ad: boolean) => {
+      if (attempt.cancelled) return;
+      setStatus({ state: "saving", elapsed, total, copying: true, ad });
+      if (ad) emit.current({ type: "ad" });
+    };
+    for (let tries = 1; ; tries++) {
+      try {
+        const mp4 = await copyStream(
+          { videoId, start, end, duration, quality, codec, size },
+          request.copySlot.current,
+          join,
+          { onProgress: (elapsed) => show(elapsed, false), onAd: () => show(0, true) },
+          attempt.copying.signal,
+        );
+        if (!mp4 || attempt.cancelled) return true;
+        preparing.current = null;
+        const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
+        saved(mp4, clipFileName(request.name, fallback, "mp4"));
+        return true;
+      } catch (error) {
+        if (attempt.cancelled) return true;
+        const retry = tries < COPY_TRIES && !(error instanceof CaptureMissingError);
+        const next = retry ? "trying again" : "recording it instead";
+        console.warn(`[Clipper for YouTube] Couldn't copy the video; ${next}:`, error);
+        if (!retry) return false;
+        show(0, false);
+      }
     }
   }
 
@@ -537,7 +551,7 @@ export default function useClipRecorder(
     finish.current = endSave;
 
     video.loop = false;
-    setStatus({ state: "saving", elapsed: 0, total, copying: false });
+    setStatus({ state: "saving", elapsed: 0, total, copying: false, ad: false });
     // A WebM retry continues the same save, so it isn't announced again.
     if (!avoidMp4) emit.current({ type: "started", total, copying: false });
     video.pause();
@@ -592,7 +606,7 @@ export default function useClipRecorder(
         lastQuarter = quarter;
         const fps = currentFps();
         if (fps) needBitrate(fps);
-        setStatus({ state: "saving", elapsed, total, copying: false });
+        setStatus({ state: "saving", elapsed, total, copying: false, ad: false });
         const second = Math.floor(elapsed);
         if (second > lastSecond) {
           lastSecond = second;

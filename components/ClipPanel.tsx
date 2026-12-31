@@ -58,6 +58,7 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   // For saves: the preview's video once loaded, and whether it turned out not to load.
   const ownVideo = useRef<HTMLVideoElement | null>(null);
   const ownUnavailable = useRef(false);
+  const copySlot = useRef<HTMLDivElement | null>(null);
   // Whether the page's video goes on by itself after a drag, or once the panel is done with it.
   const resumeAfterDrag = useRef(false);
   const resumeMain = useRef(false);
@@ -189,7 +190,7 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   function startSaving() {
     if (!range) return;
     if (ownPlayer) letMainGoOn();
-    void saver.save({ ...range, name: fileName, quality, upscale: upscaleTo, getSource });
+    void saver.save({ ...range, name: fileName, quality, upscale: upscaleTo, getSource, copySlot });
   }
 
   /** The panel's own player for a save, or the page's video if that one can't load. */
@@ -209,7 +210,8 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
           ? STRINGS.save.announceStartCopy
           : STRINGS.save.announceStart(formatTime(event.total)),
       );
-    } else if (event.type === "progress") {
+    } else if (event.type === "ad") announce(STRINGS.save.announceAd);
+    else if (event.type === "progress") {
       announce(STRINGS.save.announceProgress(formatTime(event.elapsed), formatTime(event.total)));
     } else if (event.type === "converting") {
       announce(
@@ -265,6 +267,8 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
             !(saver.status.state === "saving" && saver.status.copying)
           }
           ownVideo={ownVideo}
+          copySlot={copySlot}
+          covered={saver.status.state === "saving" && saver.status.ad}
           scrubTo={scrubTo}
           onTime={(time) => {
             previewTime.current = time;

@@ -393,6 +393,19 @@
   pointer-events: auto;
 }
 
+/* The player that copies a clip: unseen, except while it shows an ad. */
+.copy-slot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.copy-slot[data-ad] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .preview-loading {
   position: absolute;
   inset: 0;

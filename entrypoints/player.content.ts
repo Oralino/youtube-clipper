@@ -21,10 +21,13 @@ const STORED_QUALITY = "yt-player-quality";
 function findPlayer(id: PlayerId): Player | null {
   if (id !== "preview" && id !== "copy") return document.getElementById(id);
   const panel = document.querySelector("clip-ext-panel")?.shadowRoot;
-  const frame =
-    id === "copy" ? document.getElementById(COPY_FRAME_ID) : panel?.querySelector("iframe");
-  const page = (frame as HTMLIFrameElement | null | undefined)?.contentDocument;
-  return page?.getElementById("movie_player") ?? null;
+  // The copying player is in the panel's preview pane, or in the page when there's no preview.
+  const frame = (
+    id === "preview"
+      ? panel?.querySelector(".preview-frame")
+      : (panel?.querySelector(`#${COPY_FRAME_ID}`) ?? document.getElementById(COPY_FRAME_ID))
+  ) as HTMLIFrameElement | null | undefined;
+  return frame?.contentDocument?.getElementById("movie_player") ?? null;
 }
 
 // YouTube's player element. These methods are undocumented, so any of them may be missing.

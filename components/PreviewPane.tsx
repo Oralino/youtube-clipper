@@ -4,6 +4,7 @@ import { formatTime } from "../lib/time.ts";
 import type { Range } from "../lib/trim.ts";
 import { RUN_UP_S } from "../media/seek.ts";
 import { adShowing } from "../media/ad.ts";
+import { showOnlyPlayer } from "../media/playerFrame.ts";
 import Icon from "./Icon.tsx";
 import PreviewVolume from "./PreviewVolume.tsx";
 
@@ -16,6 +17,10 @@ interface PreviewPaneProps {
   saving: boolean;
   /** The player's video once it's loaded, for the save. */
   ownVideo: RefObject<HTMLVideoElement | null>;
+  /** Where copyStream puts its player. It covers the preview while it shows an ad, so that can be skipped. */
+  copySlot: RefObject<HTMLDivElement | null>;
+  /** That ad is showing now: the preview is silent under it. */
+  covered: boolean;
   /** The frame to show while trimming, or null to loop the clip. */
   scrubTo: number | null;
   /** Told the preview's time, for the trim bar. */
@@ -32,16 +37,6 @@ const RETRY_PLAY_MS = 500;
 const HIDDEN_CHECK_MS = 200;
 const STUCK_MS = 1500;
 const SEEK_TOLERANCE_S = 0.5;
-const STYLE_ID = "clip-ext-preview-style";
-// Leaves only the video of the watch page in the frame. During an ad YouTube's own controls stay, so
-// "Skip" works.
-const FRAME_CSS = `
-html, body { overflow: hidden !important; background: #000 !important; }
-body > :not(ytd-app) { display: none !important; }
-#movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483647 !important; background: #000 !important; }
-#movie_player:not(.ad-showing) > :not(.html5-video-container) { display: none !important; }
-#movie_player .html5-video-container, #movie_player video { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain !important; }
-`;
 
 /**
  * The clip in a player of its own, so ClipPanel's preview and saves never touch the page's video. It's the watch
@@ -54,6 +49,8 @@ export default function PreviewPane({
   range,
   saving,
   ownVideo,
+  copySlot,
+  covered,
   scrubTo,
   onTime,
   onUnavailable,
@@ -72,9 +69,27 @@ export default function PreviewPane({
   // Only the address the frame starts with: changing it would reload the frame.
   const [source] = useState(() => `/watch?v=${videoId}&t=${range.start}s`);
 
-  const latest = useRef({ range, saving, scrubTo, playing, chosen, onTime, onUnavailable });
+  const latest = useRef({
+    range,
+    saving,
+    covered,
+    scrubTo,
+    playing,
+    chosen,
+    onTime,
+    onUnavailable,
+  });
   useEffect(() => {
-    latest.current = { range, saving, scrubTo, playing, chosen, onTime, onUnavailable };
+    latest.current = {
+      range,
+      saving,
+      covered,
+      scrubTo,
+      playing,
+      chosen,
+      onTime,
+      onUnavailable,
+    };
   });
 
   useEffect(() => {
@@ -93,12 +108,7 @@ export default function PreviewPane({
       if (!document.hidden) request = requestAnimationFrame(step);
       else timer = setTimeout(step, HIDDEN_CHECK_MS);
       const page = frame.current?.contentDocument;
-      if (page?.head && page.URL !== "about:blank" && !page.getElementById(STYLE_ID)) {
-        const style = page.createElement("style");
-        style.id = STYLE_ID;
-        style.textContent = FRAME_CSS;
-        page.head.append(style);
-      }
+      showOnlyPlayer(frame.current);
       const player = page?.getElementById("movie_player");
       const inAd = player?.classList.contains("ad-showing") ?? false;
       setAd(inAd);
@@ -161,7 +171,8 @@ export default function PreviewPane({
         showTime(video.currentTime);
         return;
       }
-      const { volume, muted } = latest.current.chosen ?? pageSound;
+      const { volume, muted: silent } = latest.current.chosen ?? pageSound;
+      const muted = silent || latest.current.covered;
       if (video.muted !== muted) video.muted = muted;
       if (video.volume !== volume) video.volume = volume;
 
@@ -224,7 +235,10 @@ export default function PreviewPane({
           allow="autoplay"
           tabIndex={ad ? 0 : -1}
         />
-        {!ready && !ad && <p className="preview-loading">{STRINGS.panel.previewLoading}</p>}
+        <div ref={copySlot} className="copy-slot" data-ad={covered || undefined} />
+        {!ready && !ad && !covered && (
+          <p className="preview-loading">{STRINGS.panel.previewLoading}</p>
+        )}
       </div>
       <div className="preview-bar">
         <button

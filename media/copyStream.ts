@@ -6,13 +6,17 @@ import {
 } from "../lib/captureMessages.ts";
 import { COPY_FRAME_ID } from "../lib/playerMessages.ts";
 import type { CapturedTrack, CopyCodec, CopyJob } from "../lib/streamCapture.ts";
+import { STRINGS } from "../lib/strings.ts";
 import { adShowing } from "./ad.ts";
+import { showOnlyPlayer } from "./playerFrame.ts";
 import { holdQuality, releaseQuality } from "./playerQuality.ts";
 
 export interface StreamRequest {
   videoId: string;
   start: number;
   end: number;
+  /** The video's length, to tell it from an ad. */
+  duration: number;
   /** YouTube's name for the quality to copy, like "hd1080". */
   quality: string;
   codec: CopyCodec;
@@ -30,75 +34,93 @@ const MIN_STEP_S = 3;
 // How long to go on loading when the data turns out not to be complete yet.
 const COMPLETE_MS = 8000;
 const RETRY_MS = 500;
+const SAME_LENGTH_S = 2;
+const MAX_ADS = 5;
 const REPLY_MS = 5000;
 const QUICK_REPLY_MS = 1000;
 
+/** The page has no capture script, as in a tab opened before the extension was installed or updated. */
+export class CaptureMissingError extends Error {}
+
 /**
- * Loads start→end of a video in a hidden player of its own and gives the data YouTube sent to `join`
- * (copyToMp4), whose file it returns. Used by useClipRecorder before it tries recording. The player jumps
- * ahead as soon as a stretch is loaded, so this is much faster than playing. Rejects if YouTube doesn't load
- * it (an ad, another format, a slow connection). When `signal` stops it, the result no longer matters.
+ * Loads start→end of a video in a player of its own and gives the data YouTube sent to `join` (copyToMp4),
+ * whose file it returns. Used by useClipRecorder before it tries recording. The player jumps ahead as soon
+ * as a stretch is loaded, so this is much faster than playing. An ad is waited out, and seen in `slot` so
+ * the user can skip it. Rejects if YouTube doesn't load the video. When `signal` stops it, the result no
+ * longer matters.
  */
 export async function copyStream(
-  { videoId, start, end, quality, codec, size }: StreamRequest,
+  { videoId, start, end, duration, quality, codec, size }: StreamRequest,
+  slot: HTMLElement | null,
   join: (job: CopyJob) => Promise<Blob>,
-  onProgress: (seconds: number) => void,
+  { onProgress, onAd }: { onProgress: (seconds: number) => void; onAd: () => void },
   signal: AbortSignal,
 ): Promise<Blob | null> {
   const isStopped = () => signal.aborted;
-  const frame = createFrame(videoId, start, codec);
+  const frame = createFrame(videoId, start, codec, slot !== null);
   // YouTube's page focuses its player, which would take the keyboard from the panel.
   const focused = deepActiveElement();
   const keepFocus = () => {
-    if (document.activeElement === frame) focused?.focus({ preventScroll: true });
+    if (!inAd && deepActiveElement() === frame) focused?.focus({ preventScroll: true });
   };
   // At once when stopped, not when the wait in progress ends: by then a new save may have its own player.
   let cleaned = false;
   const cleanUp = () => {
     if (cleaned) return;
     cleaned = true;
+    if (deepActiveElement() === frame) focused?.focus({ preventScroll: true });
     // Before the quality is given back, which would otherwise make this player load more.
     frame.remove();
     releaseQuality();
   };
-  signal.addEventListener("abort", cleanUp);
-  document.body.append(frame);
-  try {
-    let changed = performance.now();
-    const waitFor = async <Value>(check: () => Value | null | undefined | false) => {
-      for (;;) {
-        if (isStopped()) return null;
-        keepFocus();
-        const value = check();
-        if (value) return value;
-        if (performance.now() - changed > STALL_MS) throw new Error("the video stopped loading");
-        await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
-      }
-    };
-    const findVideo = () => {
-      const video = frame.contentDocument?.querySelector<HTMLVideoElement>("#movie_player video");
-      if (!video) return null;
-      video.muted = true;
-      return video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !adShowing(video) && video;
-    };
 
-    const video = await waitFor(findVideo);
-    if (!video) return null;
-    // Missing in a tab that was open before the extension was installed or updated, until it's reloaded.
-    await takeTracks(frame, QUICK_REPLY_MS);
-    if (isStopped()) return null;
-    if (!(await holdQuality(video, quality, true, isStopped))) {
-      if (isStopped()) return null;
-      throw new Error(`the player didn't switch to ${quality} in ${codec}`);
+  let changed = performance.now();
+  let inAd = false;
+  let adTime = 0;
+  /** Follows an ad in the player: it can be used then, and doesn't count as stalling while it plays. */
+  const watchAd = (video: HTMLVideoElement): boolean => {
+    const showing = adShowing(video);
+    if (showing !== inAd) {
+      inAd = showing;
+      frame.inert = !showing;
+      changed = performance.now();
+      if (showing) onAd();
+      else onProgress(0);
     }
+    if (showing && video.currentTime !== adTime) {
+      adTime = video.currentTime;
+      changed = performance.now();
+    }
+    return showing;
+  };
+  const waitFor = async <Value>(check: () => Value | null | undefined | false) => {
+    for (;;) {
+      if (isStopped()) return null;
+      showOnlyPlayer(frame);
+      const value = check();
+      keepFocus();
+      if (value) return value;
+      if (performance.now() - changed > STALL_MS) throw new Error("the video stopped loading");
+      await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
+    }
+  };
+  const findVideo = () => {
+    const video = frame.contentDocument?.querySelector<HTMLVideoElement>("#movie_player video");
+    if (!video) return null;
+    video.muted = true;
+    if (watchAd(video) || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
+    // The length also tells an ad from the video, should YouTube not mark it.
+    return Math.abs(video.duration - duration) < SAME_LENGTH_S && video;
+  };
+  /** Gets start→end loaded: true once it is, "ad" when an ad came in between, null when stopped. */
+  const load = (video: HTMLVideoElement): Promise<true | "ad" | null> => {
     video.currentTime = start;
     void video.play().catch(() => {});
-
     changed = performance.now();
     let loaded = start;
     let asked = start;
-    const complete = await waitFor(() => {
-      if (adShowing(video)) return false;
+    return waitFor<true | "ad">(() => {
+      if (watchAd(video)) return "ad";
       const until = loadedUntil(video, asked);
       if (until > loaded) {
         loaded = until;
@@ -112,38 +134,68 @@ export async function copyStream(
       }
       return false;
     });
-    if (!complete) return null;
-    // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
-    const completeBy = performance.now() + COMPLETE_MS;
-    for (;;) {
-      const tracks = await takeTracks(frame);
-      if (isStopped()) return null;
-      try {
-        return await join({ tracks, start, end, size });
-      } catch (error) {
+  };
+
+  signal.addEventListener("abort", cleanUp);
+  (slot ?? document.body).append(frame);
+  try {
+    // Asked before anything else, so an ad isn't sat through for nothing.
+    if (!(await waitFor(() => frame.contentDocument?.getElementById("movie_player")))) return null;
+    await askTracks(frame, QUICK_REPLY_MS);
+
+    // Again after every ad: the player then has a new source, without what was loaded before.
+    for (let ads = 0; ads <= MAX_ADS; ads++) {
+      const video = await waitFor(findVideo);
+      if (!video) return null;
+      if (!(await holdQuality(video, quality, true, isStopped))) {
         if (isStopped()) return null;
-        if (performance.now() > completeBy) throw error;
+        if (watchAd(video)) continue;
+        throw new Error(`the player didn't switch to ${quality} in ${codec}`);
       }
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      const complete = await load(video);
+      if (!complete) return null;
+      if (complete === "ad") continue;
+
+      // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
+      const completeBy = performance.now() + COMPLETE_MS;
+      while (!watchAd(video)) {
+        const tracks = await askTracks(frame, REPLY_MS);
+        if (isStopped()) return null;
+        try {
+          if (!tracks) throw new Error("the player's data wasn't captured");
+          return await join({ tracks, start, end, size });
+        } catch (error) {
+          if (isStopped()) return null;
+          if (performance.now() > completeBy) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        if (isStopped()) return null;
+      }
     }
+    throw new Error("ads kept interrupting the video");
   } finally {
     signal.removeEventListener("abort", cleanUp);
     cleanUp();
   }
 }
 
-/** A player of the size YouTube needs to start, behind the page and out of reach. */
-function createFrame(videoId: string, start: number, codec: CopyCodec): HTMLIFrameElement {
+/** A watch page that can't be used until an ad needs it. Without a slot it's behind the page, unseen. */
+function createFrame(
+  videoId: string,
+  start: number,
+  codec: CopyCodec,
+  slotted: boolean,
+): HTMLIFrameElement {
   const frame = document.createElement("iframe");
   frame.id = COPY_FRAME_ID;
   frame.name = captureFrameName(codec);
   frame.src = `/watch?v=${encodeURIComponent(videoId)}&t=${Math.floor(start)}s`;
   frame.allow = "autoplay";
-  frame.tabIndex = -1;
+  frame.title = STRINGS.panel.previewFrame;
   frame.inert = true;
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText =
-    "position:fixed;left:0;top:0;width:480px;height:270px;border:0;opacity:0;pointer-events:none;z-index:-1";
+  frame.style.cssText = slotted
+    ? "display:block;width:100%;height:100%;border:0"
+    : "position:fixed;left:0;top:0;width:480px;height:270px;border:0;opacity:0;pointer-events:none;z-index:-1";
   return frame;
 }
 
@@ -158,8 +210,11 @@ function loadedUntil(video: HTMLVideoElement, time: number): number {
   return time;
 }
 
-/** Asks entrypoints/capture.content.ts in the frame for what the player was given. */
-function takeTracks(frame: HTMLIFrameElement, timeout = REPLY_MS): Promise<CapturedTrack[]> {
+/**
+ * Asks entrypoints/capture.content.ts in the frame for what the video now playing was given; null while
+ * that's an ad, or when it can't be told.
+ */
+function askTracks(frame: HTMLIFrameElement, timeout: number): Promise<CapturedTrack[] | null> {
   return new Promise((resolve, reject) => {
     const finish = () => {
       clearTimeout(timer);
@@ -169,12 +224,11 @@ function takeTracks(frame: HTMLIFrameElement, timeout = REPLY_MS): Promise<Captu
       const reply = event.data as CaptureReply | null;
       if (event.origin !== location.origin || reply?.type !== CAPTURE_REPLY) return;
       finish();
-      if (reply.tracks) resolve(reply.tracks);
-      else reject(new Error("the player's data wasn't captured"));
+      resolve(reply.tracks);
     };
     const timer = setTimeout(() => {
       finish();
-      reject(new Error("the capture script didn't answer"));
+      reject(new CaptureMissingError("the capture script didn't answer"));
     }, timeout);
     window.addEventListener("message", receive);
     frame.contentDocument?.dispatchEvent(new CustomEvent(CAPTURE_REQUEST, { bubbles: true }));

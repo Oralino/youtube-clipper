@@ -79,7 +79,9 @@ function capture(codec: CopyCodec) {
   window.addEventListener(CAPTURE_REQUEST, () => {
     // Only the source that plays now: another one held an ad or another quality.
     const video = document.querySelector<HTMLVideoElement>("#movie_player video");
-    const source = video && (urls.get(video.currentSrc || video.src) ?? video.srcObject);
+    // An ad's data could be as long and as large as the clip.
+    const inAd = document.querySelector("#movie_player")?.classList.contains("ad-showing");
+    const source = !inAd && video && (urls.get(video.currentSrc || video.src) ?? video.srcObject);
     const playing = source ? sources.get(source) : undefined;
     const reply: CaptureReply = {
       type: CAPTURE_REPLY,

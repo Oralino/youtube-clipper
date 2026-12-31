@@ -55,7 +55,9 @@ export default function SaveVideo({
       ? { text: STRINGS.save.preparing, fraction: 0 }
       : status.state === "saving"
         ? {
-            text: STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
+            text: status.ad
+              ? STRINGS.save.waitingForAd
+              : STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
             fraction: status.elapsed / status.total,
           }
         : status.state === "converting"
@@ -69,16 +71,19 @@ export default function SaveVideo({
           : null;
   // "Preparing" comes only after copying turned out not to work, so it's part of a recording.
   const copying = status.state === "saving" && status.copying;
+  const waitingForAd = status.state === "saving" && status.ad;
   const savingNote =
     status.state === "converting"
       ? upscale === null
         ? STRINGS.save.convertingNote
         : STRINGS.save.upscalingNote
-      : copying
-        ? STRINGS.save.savingNote
-        : ownPlayer
-          ? STRINGS.save.savingNoteRecord
-          : STRINGS.save.savingNoteMain;
+      : waitingForAd
+        ? STRINGS.save.waitingForAdNote
+        : copying
+          ? STRINGS.save.savingNote
+          : ownPlayer
+            ? STRINGS.save.savingNoteRecord
+            : STRINGS.save.savingNoteMain;
   const idleNote =
     copyCodec !== null
       ? copyCodec === "avc1"
