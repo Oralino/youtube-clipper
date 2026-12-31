@@ -1,9 +1,9 @@
 const STYLE_ID = "clip-ext-preview-style";
 // Leaves only the video of the watch page in the frame. During an ad YouTube's own controls stay, so
-// "Skip" works.
+// "Skip" works. The page's header goes too: in theater mode it would be on top of the video.
 const FRAME_CSS = `
 html, body { overflow: hidden !important; background: #000 !important; }
-body > :not(ytd-app) { display: none !important; }
+body > :not(ytd-app), #masthead-container { display: none !important; }
 #movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147483647 !important; background: #000 !important; }
 #movie_player:not(.ad-showing) > :not(.html5-video-container) { display: none !important; }
 #movie_player .html5-video-container, #movie_player video { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain !important; }
