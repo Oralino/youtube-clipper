@@ -90,11 +90,15 @@ design-advisor runs only for new visual patterns. After page-affecting changes, 
 - Commit to `main` after each completed task, once its tier's checks have passed (`npm run check`,
   plus reviewer and/or QA per the tier table), not before. Only the main session commits; agents never
   commit or push.
-- One logical change per commit (a task can end in several commits), with plain imperative messages.
+- One logical change per commit (a task can end in several commits). The release bot reads the messages, so
+  they start with a type: `feat:` or `fix:` for what users notice (these make the changelog), otherwise
+  `perf:`, `docs:`, `refactor:`, `test:`, `ci:` or `chore:`. Example: `fix: keep the preview paused`.
 - Never commit secrets or credentials. If the working tree has unrelated changes, ask before committing.
 - Never push or force-push without asking first.
 - Repo: github.com/Oralino/youtube-clipper (public, MIT).
-- Release: bump `version` in `package.json`, then `npm run check`, `npm run zip` and
-  `npm run zip:chrome`. Upload the Firefox zip and source zip to addons.mozilla.org, and create a
-  GitHub release with the Chrome zip plus the Mozilla-signed `.xpi` once it's approved. Install steps
-  live in `README.md`.
+- CI (`.github/workflows/ci.yml`) runs `npm run check` and the Chrome build on every pull request and on `main`.
+- Release: the bot (release-please) keeps a `chore: release X.Y.Z` pull request open. Merging it tags the version,
+  and `release.yml` builds the Chrome zip and the unsigned Firefox zip and publishes the GitHub release. Don't
+  change `version` or `CHANGELOG.md` by hand; for a certain version put `Release-As: X.Y.Z` in a commit's footer.
+  By hand: `npm run zip` and upload the Firefox zip and source zip to addons.mozilla.org, then add the
+  Mozilla-signed `.xpi` to the GitHub release once it's approved. Install steps live in `README.md`.

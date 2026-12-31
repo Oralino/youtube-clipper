@@ -1,0 +1,1454 @@
+<!doctype html>
+<!-- Interactive mockup of the 1.1.2 clip panel, for the owner's approval. Not part of the extension:
+     the player is fake and nothing is recorded. Approved results move into ../DESIGN.md. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clip panel mockup</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --see: 20%;
+        --surface: rgb(15 15 15 / calc(100% - var(--see)));
+        --field: #0f0f0f99;
+        --tonal: #ffffff1f;
+        --tonal-hover: #ffffff33;
+        --text: #f1f1f1;
+        --text-2: #cccccc;
+        --border: #a0a0a0;
+        --accent: #3ea6ff;
+        --error: #ff9a94;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #0f0f0f;
+        color: var(--text);
+        font:
+          14px/20px Roboto,
+          Arial,
+          sans-serif;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* Fake page and player */
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+      .stage {
+        display: flex;
+        gap: 16px;
+        align-items: flex-end;
+        justify-content: center;
+      }
+      .player {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        min-height: 430px;
+        overflow: hidden;
+        border-radius: 12px;
+        background: #000;
+      }
+      body[data-mode="small"] .player {
+        width: 640px;
+      }
+      body[data-mode="shorts"] .player {
+        width: auto;
+        height: min(760px, calc(100vh - 170px));
+        min-height: 560px;
+        aspect-ratio: 9 / 16;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .controls {
+        position: absolute;
+        inset: auto 0 0;
+        padding: 0 12px 6px;
+        background: linear-gradient(transparent, #000a);
+      }
+      .seek {
+        position: relative;
+        height: 16px;
+        cursor: pointer;
+      }
+      .seek i {
+        position: absolute;
+        left: 0;
+        top: 7px;
+        height: 3px;
+      }
+      .seek .rail {
+        right: 0;
+        background: #fff4;
+      }
+      .seek .played {
+        background: #f03;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        height: 44px;
+      }
+      .yt {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+      }
+      .yt:hover {
+        background: #fff2;
+      }
+      .clock {
+        margin-left: 6px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .rail-buttons {
+        display: none;
+      }
+      body[data-mode="shorts"] .rail-buttons {
+        display: block;
+        padding-bottom: 32px;
+        text-align: center;
+        font-size: 12px;
+      }
+      body[data-mode="shorts"] .rail-buttons .yt {
+        width: 48px;
+        height: 48px;
+        margin: 0 auto 4px;
+        background: #272727;
+      }
+      body[data-mode="shorts"] .bar {
+        display: none;
+      }
+
+      /* Panel */
+      .panel {
+        position: absolute;
+        right: 12px;
+        bottom: 72px;
+        width: min(360px, calc(100% - 24px));
+        max-height: calc(100% - 84px);
+        display: flex;
+        overflow: hidden;
+        border-radius: 12px;
+        background: var(--surface);
+        backdrop-filter: blur(16px);
+        animation: open 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      body[data-mode="shorts"] .panel {
+        bottom: 28px;
+        max-height: calc(100% - 40px);
+      }
+      .panel.wide {
+        width: min(800px, calc(100% - 24px));
+      }
+      .body {
+        display: flex;
+        flex: none;
+        width: min(360px, 100%);
+        min-height: 0;
+      }
+      .panel.wide .body {
+        width: 360px;
+      }
+      .body > div {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .scroll {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+      }
+      .head {
+        flex: none;
+      }
+      /* The preview grows to the left, so Save video and the rows never move. */
+      .pane {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+        justify-content: center;
+        min-width: 0;
+        padding: 12px 0 12px 12px;
+        animation: pane 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+      .pane canvas {
+        height: auto;
+        aspect-ratio: 16 / 9;
+        border-radius: 8px;
+        background: #000;
+      }
+      .pane-bar {
+        display: flex;
+        align-items: center;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      @keyframes pane {
+        from {
+          opacity: 0;
+          transform: translateX(16px);
+        }
+      }
+      body[data-mode="shorts"] .panel.wide {
+        flex-direction: column;
+        width: min(360px, calc(100% - 24px));
+      }
+      body[data-mode="shorts"] .panel.wide .body {
+        flex: 0 1 auto;
+        width: 100%;
+      }
+      body[data-mode="shorts"] .pane {
+        flex: none;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 12px 12px 0;
+      }
+      body[data-mode="shorts"] .pane canvas {
+        width: auto;
+        height: 200px;
+        aspect-ratio: 9 / 16;
+      }
+      @keyframes open {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 52px;
+        padding: 0 8px 0 16px;
+      }
+      .sub .head {
+        padding-left: 8px;
+        border-bottom: 1px solid var(--tonal);
+      }
+      h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .len {
+        color: var(--text-2);
+        font-variant-numeric: tabular-nums;
+      }
+      .round {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+      }
+      .round:hover {
+        background: var(--tonal);
+      }
+      .head .close {
+        margin-left: auto;
+      }
+
+      .trim {
+        padding: 4px 24px 0;
+      }
+      .track {
+        position: relative;
+        height: 40px;
+        touch-action: none;
+      }
+      .track::before {
+        content: "";
+        position: absolute;
+        inset: 18px 0;
+        border-radius: 2px;
+        background: var(--border);
+      }
+      .range {
+        position: absolute;
+        top: 8px;
+        height: 24px;
+        border-block: 2px solid var(--text);
+        background: #f1f1f133;
+        cursor: grab;
+      }
+      .range:active {
+        cursor: grabbing;
+      }
+      .handle {
+        position: absolute;
+        top: 4px;
+        width: 14px;
+        height: 32px;
+        margin-left: -14px;
+        border-radius: 6px 0 0 6px;
+        background: var(--text);
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      .handle.end {
+        margin-left: 0;
+        border-radius: 0 6px 6px 0;
+      }
+      .handle::before {
+        content: "";
+        position: absolute;
+        inset: 10px 6px;
+        background: #0f0f0f;
+      }
+      .handle::after {
+        content: "";
+        position: absolute;
+        inset: -4px -8px;
+      }
+      .handle.start::after {
+        right: 0;
+      }
+      .handle.end::after {
+        left: 0;
+      }
+      .head-line {
+        position: absolute;
+        top: 2px;
+        width: 2px;
+        height: 36px;
+        margin-left: -1px;
+        background: var(--accent);
+        pointer-events: none;
+      }
+      .times {
+        display: flex;
+        justify-content: space-between;
+        padding: 4px 16px 8px;
+      }
+      .time {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .time.right {
+        flex-direction: row-reverse;
+      }
+      .time input {
+        width: 76px;
+        height: 36px;
+        padding: 0 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--field);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .time input:hover {
+        border-color: var(--text);
+      }
+      .time input[aria-invalid="true"] {
+        border-color: var(--error);
+        box-shadow: inset 0 0 0 1px var(--error);
+      }
+      .error {
+        margin: 0;
+        padding: 0 16px 8px;
+        color: var(--error);
+        font-size: 12px;
+        line-height: 18px;
+      }
+
+      .row {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        width: 100%;
+        min-height: 40px;
+        padding: 0 16px;
+        border: 0;
+        background: none;
+        text-align: left;
+      }
+      .row:hover:not([aria-disabled="true"]) {
+        background: var(--tonal);
+      }
+      .row:focus-visible {
+        outline-offset: -2px;
+      }
+      .row svg {
+        flex: none;
+      }
+      .row .value {
+        min-width: 0;
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--text-2);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row:hover:not([aria-disabled="true"]) .value {
+        color: var(--text);
+      }
+      .row .value + svg {
+        margin-left: -12px;
+      }
+      .row[aria-disabled="true"] {
+        color: var(--text-2);
+        cursor: default;
+      }
+      .switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 14px;
+        margin-left: auto;
+        border-radius: 7px;
+        background: var(--border);
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: -3px;
+        left: 0;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #bdbdbd;
+        transition: transform 100ms;
+      }
+      [aria-checked="true"] .switch {
+        background: #f1f1f180;
+      }
+      [aria-checked="true"] .switch::after {
+        background: #fff;
+        transform: translateX(16px);
+      }
+      .opts {
+        padding: 8px 0;
+      }
+      .opts .check {
+        width: 24px;
+        visibility: hidden;
+      }
+      [aria-checked="true"] > .check {
+        visibility: visible;
+      }
+      .note {
+        margin: 0;
+        padding: 8px 16px 14px;
+        color: var(--text-2);
+        font-size: 12px;
+        line-height: 18px;
+      }
+
+      .save {
+        flex: none;
+        padding: 8px 16px 14px;
+      }
+      .primary {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 36px;
+        border: 1px solid transparent;
+        border-radius: 18px;
+        background: var(--text);
+        color: #0f0f0f;
+        font-weight: 500;
+      }
+      .primary:hover {
+        background: #d9d9d9;
+      }
+      .primary.tonal {
+        background: var(--tonal);
+        color: var(--text);
+      }
+      .primary.tonal:hover {
+        background: var(--tonal-hover);
+      }
+      .primary[aria-disabled="true"] {
+        border-color: var(--tonal-hover);
+        background: transparent;
+        color: var(--text-2);
+        cursor: default;
+      }
+      .save p {
+        min-height: 36px;
+        margin: 8px 0 0;
+        color: var(--text-2);
+        font-size: 12px;
+        line-height: 18px;
+        font-variant-numeric: tabular-nums;
+      }
+      .progress {
+        height: 4px;
+        margin: 0 0 12px;
+        overflow: hidden;
+        border-radius: 2px;
+        background: var(--tonal);
+      }
+      .progress i {
+        display: block;
+        height: 100%;
+        background: var(--text);
+        transform: scaleX(0);
+        transform-origin: left;
+      }
+      .status {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .name {
+        padding: 16px;
+      }
+      .name input {
+        width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--field);
+      }
+      .name input::placeholder {
+        color: var(--text-2);
+        opacity: 1;
+      }
+      .locked .range,
+      .locked .handle {
+        cursor: default;
+      }
+      .locked .handle,
+      .locked .range {
+        pointer-events: none;
+      }
+
+      /* Mockup-only controls */
+      .lab {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 28px;
+        align-items: center;
+        margin-top: 20px;
+        padding: 14px 16px;
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+      }
+      .lab label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .lab select {
+        height: 32px;
+        padding: 0 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #0f0f0f;
+        color: var(--text);
+        font: inherit;
+      }
+      .lab p {
+        flex-basis: 100%;
+        margin: 0;
+        color: var(--text-2);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .panel,
+        .pane {
+          animation: none;
+        }
+        .switch::after {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body data-mode="default">
+    <svg hidden>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 24 24">
+        <path d="m10 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-loop" viewBox="0 0 24 24">
+        <path
+          d="M5 11V7h13m-3-3 3 3-3 3M19 13v4H6m3 3-3-3 3-3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-quality" viewBox="0 0 24 24">
+        <path
+          d="M4 7h9m4 0h3M4 17h3m4 0h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0ZM7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 24 24">
+        <path d="M4 13v7h7M13 4h7v7M20 4l-9 9" fill="none" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-name" viewBox="0 0 24 24">
+        <path d="m5 19 1-4L16 5l3 3L9 18z" fill="none" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2" />
+      </symbol>
+      <symbol id="i-now" viewBox="0 0 24 24">
+        <path
+          d="M12 3v4m0 10v4M3 12h4m10 0h4M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-save" viewBox="0 0 24 24">
+        <path
+          d="M12 4v11m-5-5 5 5 5-5M5 20h14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <path d="M7 7h10v10H7z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M7 5v14l12-7z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24">
+        <path d="M4 4h4v2H6v12h2v2H4zM20 4h-4v2h2v12h-2v2h4zM10 8l6 4-6 4z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-clip-on" viewBox="0 0 24 24">
+        <path
+          fill-rule="evenodd"
+          d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 8l6 4-6 4z"
+          fill="currentColor"
+        />
+      </symbol>
+    </svg>
+
+    <main>
+      <div class="stage">
+        <div class="player" id="player">
+          <canvas id="video" width="1920" height="1080"></canvas>
+          <div class="controls">
+            <div class="seek" id="seek"><i class="rail"></i><i class="played" id="played"></i></div>
+            <div class="bar">
+              <button class="yt" id="play" aria-label="Pause">
+                <svg width="28" height="28"><use href="#i-pause" /></svg>
+              </button>
+              <span class="clock" id="clock"></span><span class="spacer"></span>
+              <span class="clock" id="playerQuality"></span>
+              <button class="yt clip" aria-label="Clip" aria-expanded="false">
+                <svg width="24" height="24"><use href="#i-clip" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <section class="panel" id="panel" aria-label="Create clip" hidden>
+            <div class="pane" id="pane" hidden>
+              <canvas
+                id="mini"
+                width="800"
+                height="450"
+                role="img"
+                aria-label="Clip preview"
+              ></canvas>
+              <div class="pane-bar">
+                <button class="round" id="panePlay" aria-label="Pause preview">
+                  <svg width="24" height="24"><use href="#i-pause" /></svg></button
+                ><span id="paneTime"></span>
+              </div>
+            </div>
+            <div class="body">
+              <div id="view-main">
+                <div class="head">
+                  <h2>Create clip</h2>
+                  <span class="len" id="len"></span>
+                  <button class="round close" aria-label="Close">
+                    <svg width="24" height="24"><use href="#i-close" /></svg>
+                  </button>
+                </div>
+                <div class="scroll">
+                  <div class="trim">
+                    <div class="track" id="track">
+                      <div class="range" id="range"></div>
+                      <div
+                        class="handle start"
+                        id="hStart"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Clip start"
+                      ></div>
+                      <div
+                        class="handle end"
+                        id="hEnd"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Clip end"
+                      ></div>
+                      <div class="head-line" id="headLine"></div>
+                    </div>
+                  </div>
+                  <div class="times">
+                    <div class="time">
+                      <input id="tStart" aria-label="Start" autocomplete="off" /><button
+                        class="round"
+                        id="nowStart"
+                        title="Start at current time"
+                        aria-label="Start at current time"
+                      >
+                        <svg width="20" height="20"><use href="#i-now" /></svg>
+                      </button>
+                    </div>
+                    <div class="time right">
+                      <input id="tEnd" aria-label="End" autocomplete="off" /><button
+                        class="round"
+                        id="nowEnd"
+                        title="End at current time"
+                        aria-label="End at current time"
+                      >
+                        <svg width="20" height="20"><use href="#i-now" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <p class="error" id="error" role="alert" hidden></p>
+                  <button class="row" id="preview" role="switch" aria-checked="false">
+                    <svg width="24" height="24"><use href="#i-loop" /></svg>Preview<span
+                      class="switch"
+                    ></span>
+                  </button>
+                  <button class="row" data-open="quality">
+                    <svg width="24" height="24"><use href="#i-quality" /></svg>Quality<span
+                      class="value"
+                      id="vQuality"
+                    ></span
+                    ><svg width="24" height="24"><use href="#i-next" /></svg>
+                  </button>
+                  <button class="row" data-open="upscale">
+                    <svg width="24" height="24"><use href="#i-up" /></svg>Upscale<span
+                      class="value"
+                      id="vUpscale"
+                    ></span
+                    ><svg width="24" height="24"><use href="#i-next" /></svg>
+                  </button>
+                  <button class="row" data-open="name">
+                    <svg width="24" height="24"><use href="#i-name" /></svg>File name<span
+                      class="value"
+                      id="vName"
+                    ></span
+                    ><svg width="24" height="24"><use href="#i-next" /></svg>
+                  </button>
+                </div>
+                <div class="save">
+                  <div id="progressBox" hidden>
+                    <span class="status" id="status"></span>
+                    <div class="progress"><i id="fill"></i></div>
+                  </div>
+                  <button class="primary" id="save">
+                    <svg width="24" height="24"><use href="#i-save" /></svg><span>Save video</span>
+                  </button>
+                  <p id="note"></p>
+                </div>
+              </div>
+
+              <div class="sub" id="view-quality" hidden>
+                <div class="head">
+                  <button class="round back" aria-label="Back">
+                    <svg width="24" height="24"><use href="#i-back" /></svg>
+                  </button>
+                  <h2>Quality</h2>
+                </div>
+                <div class="opts" id="optsQuality" role="radiogroup" aria-label="Quality"></div>
+                <p class="note">The player switches to this while saving, then goes back.</p>
+              </div>
+              <div class="sub" id="view-upscale" hidden>
+                <div class="head">
+                  <button class="round back" aria-label="Back">
+                    <svg width="24" height="24"><use href="#i-back" /></svg>
+                  </button>
+                  <h2>Upscale</h2>
+                </div>
+                <div class="opts" id="optsUpscale" role="radiogroup" aria-label="Upscale"></div>
+                <p class="note">
+                  Enlarges and sharpens the clip. It can't add detail the video doesn't have, so a
+                  higher Quality is better when there is one.
+                </p>
+              </div>
+              <div class="sub" id="view-name" hidden>
+                <div class="head">
+                  <button class="round back" aria-label="Back">
+                    <svg width="24" height="24"><use href="#i-back" /></svg>
+                  </button>
+                  <h2>File name</h2>
+                </div>
+                <div class="name">
+                  <input
+                    id="name"
+                    maxlength="80"
+                    aria-label="File name"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </div>
+                <p class="note">Leave it empty to use the video's title and the clip's times.</p>
+              </div>
+            </div>
+            <span class="sr" role="status" id="live"></span>
+          </section>
+        </div>
+        <div class="rail-buttons">
+          <button class="yt clip" aria-label="Clip" aria-expanded="false">
+            <svg width="24" height="24"><use href="#i-clip" /></svg></button
+          >Clip
+        </div>
+      </div>
+
+      <div class="lab" aria-label="Mockup controls">
+        <label
+          >Page
+          <select id="mode">
+            <option value="default">Watch page</option>
+            <option value="small">Small window</option>
+            <option value="shorts">Shorts</option>
+          </select></label
+        >
+        <label
+          >Best quality the video has
+          <select id="best">
+            <option>2160</option>
+            <option selected>1080</option>
+            <option>720</option>
+            <option>360</option>
+          </select></label
+        >
+        <label
+          >See-through <input type="range" id="see" min="0" max="50" step="5" value="20" /><output
+            id="seeOut"
+            >20%</output
+          ></label
+        >
+        <label><input type="checkbox" id="bright" /> Bright video</label>
+        <label><input type="checkbox" id="failNext" /> Make the next save fail</label>
+        <p>
+          Mockup only: the player is fake, nothing is saved, and this box won't be in the extension.
+        </p>
+      </div>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const DUR = 612,
+        TITLE = "Sunrise over the hills";
+      const NAMES = {
+        2160: "2160p60 4K",
+        1440: "1440p60",
+        1080: "1080p60",
+        720: "720p60",
+        480: "480p",
+        360: "360p",
+        240: "240p",
+        144: "144p",
+      };
+      const HEIGHTS = Object.keys(NAMES)
+        .map(Number)
+        .sort((a, b) => b - a);
+      const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
+      const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+      const icon = (el, name) => el.querySelector("use").setAttribute("href", "#i-" + name);
+      const parse = (text) => {
+        if (!/^\d+(:\d{1,2}){0,2}$/.test(text.trim())) return NaN;
+        return text
+          .trim()
+          .split(":")
+          .reduce((sum, part) => sum * 60 + Number(part), 0);
+      };
+
+      const s = {
+        t: 14,
+        playing: true,
+        a: 10,
+        b: 21,
+        v0: 0,
+        v1: 30,
+        preview: false,
+        quality: 0,
+        best: 1080,
+        player: 1080,
+        upscale: 0,
+        name: "",
+        pv: { t: 10, playing: false },
+        resume: false,
+        job: null,
+        saved: false,
+        failed: false,
+        error: "",
+        drag: null,
+      };
+
+      /** The trim bar shows only the part of the video around the clip, so it stays precise in long videos. */
+      function recentre() {
+        const span = Math.min(DUR, Math.max(30, (s.b - s.a) * 2.5));
+        s.v0 = clamp((s.a + s.b) / 2 - span / 2, 0, DUR - span);
+        s.v1 = s.v0 + span;
+      }
+      /** The preview is its own player; without it, trimming shows the frame in the main video. */
+      const active = () => (s.preview ? s.pv : s);
+      /** Turning the preview on pauses the main video (one sound at a time); turning it off lets it go on. */
+      function setPreview(on) {
+        if (on === s.preview) return;
+        s.preview = on;
+        if (on) {
+          s.resume = s.playing;
+          s.playing = false;
+          s.pv.t = s.a;
+        } else if (s.resume) {
+          s.playing = true;
+          s.resume = false;
+        }
+        s.pv.playing = on;
+      }
+      const chosen = () => s.quality || s.player;
+      const autoName = () =>
+        `${TITLE} (${fmt(s.a).replace(":", ".")}-${fmt(s.b).replace(":", ".")})`;
+
+      function render() {
+        const pct = (x) => ((x - s.v0) / (s.v1 - s.v0)) * 100;
+        $("hStart").style.left = pct(s.a) + "%";
+        $("hEnd").style.left = pct(s.b) + "%";
+        $("range").style.left = pct(s.a) + "%";
+        $("range").style.width = pct(s.b) - pct(s.a) + "%";
+        for (const [id, value, lo, hi] of [
+          ["hStart", s.a, 0, s.b - 1],
+          ["hEnd", s.b, s.a + 1, DUR],
+        ]) {
+          const el = $(id);
+          el.setAttribute("aria-valuenow", Math.floor(value));
+          el.setAttribute("aria-valuemin", Math.floor(lo));
+          el.setAttribute("aria-valuemax", Math.floor(hi));
+          el.setAttribute("aria-valuetext", fmt(value));
+        }
+        if (document.activeElement !== $("tStart") && !s.error) $("tStart").value = fmt(s.a);
+        if (document.activeElement !== $("tEnd") && !s.error) $("tEnd").value = fmt(s.b);
+        $("len").textContent = s.error ? "" : fmt(s.b - s.a);
+        $("error").hidden = !s.error;
+        $("error").textContent = s.error;
+        $("preview").setAttribute("aria-checked", s.preview);
+        $("vQuality").textContent = s.quality
+          ? NAMES[s.quality]
+          : `Same as player (${NAMES[s.player].split(" ")[0]})`;
+        $("vUpscale").textContent = s.upscale
+          ? "To " + NAMES[s.upscale].replace("p60", "p")
+          : "Off";
+        $("vName").textContent = s.name || "Automatic";
+        $("name").placeholder = autoName();
+
+        $("pane").hidden = !s.preview;
+        $("panel").classList.toggle("wide", s.preview);
+
+        const busy = Boolean(s.job);
+        $("view-main").classList.toggle("locked", busy);
+        document
+          .querySelectorAll("#view-main .row")
+          .forEach((row) => row.setAttribute("aria-disabled", busy));
+        $("tStart").readOnly = $("tEnd").readOnly = busy;
+        $("progressBox").hidden = !busy;
+        const save = $("save");
+        save.classList.toggle("tonal", busy);
+        save.setAttribute("aria-disabled", Boolean(s.error) && !busy);
+        icon(save, busy ? "stop" : s.saved ? "check" : "save");
+        save.querySelector("span").textContent = busy
+          ? "Stop saving"
+          : s.saved
+            ? "Saved"
+            : "Save video";
+        const note = $("note");
+        note.style.color = s.failed ? "var(--error)" : "";
+        note.textContent = busy
+          ? s.job.step === "save"
+            ? "Let it play to the end. Pausing, skipping or closing this panel stops saving."
+            : "Closing this panel stops it."
+          : s.failed
+            ? "Couldn't save the video. Try again."
+            : `Saving plays the clip, so it takes ${fmt(s.b - s.a)}${s.upscale ? ", plus time to upscale" : ""}.`;
+      }
+
+      function options(box, list, current, pick) {
+        box.replaceChildren(
+          ...list.map(([value, label]) => {
+            const row = document.createElement("button");
+            row.className = "row";
+            row.setAttribute("role", "radio");
+            row.setAttribute("aria-checked", value === current);
+            row.tabIndex = value === current ? 0 : -1;
+            row.innerHTML = '<svg class="check" height="24"><use href="#i-check"/></svg>';
+            row.append(label);
+            row.onclick = () => {
+              pick(value);
+              s.saved = false;
+              show("main");
+            };
+            return row;
+          }),
+        );
+      }
+
+      let opener = null;
+      function show(view) {
+        if (view === "quality")
+          options(
+            $("optsQuality"),
+            [
+              [0, `Same as player (${NAMES[s.player]})`],
+              ...HEIGHTS.filter((h) => h <= s.best).map((h) => [h, NAMES[h]]),
+            ],
+            s.quality,
+            (q) => {
+              s.quality = q;
+              if (s.upscale <= chosen()) s.upscale = 0;
+            },
+          );
+        if (view === "upscale")
+          options(
+            $("optsUpscale"),
+            [
+              [0, "Off"],
+              ...[2160, 1440, 1080, 720]
+                .filter((h) => h > chosen())
+                .map((h) => [h, NAMES[h].replace("p60", "p")]),
+            ],
+            s.upscale,
+            (u) => {
+              s.upscale = u;
+            },
+          );
+        for (const name of ["main", "quality", "upscale", "name"])
+          $("view-" + name).hidden = name !== view;
+        render();
+        if (view === "main") opener?.focus();
+        else
+          (view === "name"
+            ? $("name")
+            : $("view-" + view).querySelector('[aria-checked="true"]')
+          ).focus();
+      }
+
+      function toggle(open) {
+        if (!open && s.job) stopJob();
+        if (!open) setPreview(false);
+        if (open && $("panel").hidden) {
+          s.a = Math.floor(clamp(s.t, 0, DUR - 15));
+          s.b = s.a + 15;
+          s.error = "";
+          s.saved = s.failed = false;
+          recentre();
+        }
+        $("panel").hidden = !open;
+        document.querySelectorAll(".clip").forEach((b) => {
+          b.setAttribute("aria-expanded", open);
+          icon(b, open ? "clip-on" : "clip");
+        });
+        if (open) {
+          opener = null;
+          show("main");
+          $("hStart").focus({ focusVisible: false });
+        } else [...document.querySelectorAll(".clip")].find((b) => b.offsetParent)?.focus();
+      }
+
+      function say(text) {
+        $("live").textContent = text;
+      }
+      function startJob() {
+        const before = s.player;
+        setPreview(false);
+        s.saved = s.failed = false;
+        s.job = { step: s.quality && s.quality !== s.player ? "switch" : "save", p: 0, before };
+        s.player = chosen();
+        s.t = s.a;
+        s.playing = s.job.step === "save";
+        say("Saving video");
+        render();
+      }
+      function stopJob(result) {
+        s.player = Math.min(s.job.before, s.best);
+        s.job = null;
+        s.playing = false;
+        if (result === "saved") {
+          s.saved = true;
+          say("Video saved");
+          setTimeout(() => {
+            s.saved = false;
+            render();
+          }, 2500);
+        } else if (result === "failed") {
+          s.failed = true;
+          say("Couldn't save the video");
+        } else say("Saving stopped");
+        render();
+      }
+      function stepJob(dt) {
+        const job = s.job;
+        if (job.step === "switch") {
+          $("status").textContent = `Switching to ${NAMES[s.player]}…`;
+          job.p += dt / 1;
+          if (job.p >= 1) {
+            job.step = "save";
+            job.p = 0;
+            s.playing = true;
+            render();
+          }
+        } else if (job.step === "save") {
+          job.p = (s.t - s.a) / (s.b - s.a);
+          $("status").textContent = `Saving ${fmt(Math.min(s.t, s.b) - s.a)} of ${fmt(s.b - s.a)}`;
+          if ($("failNext").checked && job.p > 0.3) {
+            $("failNext").checked = false;
+            return stopJob("failed");
+          }
+          if (s.t >= s.b) {
+            s.playing = false;
+            job.step = "convert";
+            job.p = 0;
+            render();
+          }
+        } else {
+          job.p += dt / (s.upscale ? 4 : 1.5);
+          $("status").textContent =
+            `${s.upscale ? "Upscaling to " + NAMES[s.upscale].replace("p60", "p") : "Converting to MP4"}: ${Math.floor(Math.min(job.p, 1) * 100)}%`;
+          if (job.p >= 1) return stopJob("saved");
+        }
+        $("fill").style.transform = `scaleX(${clamp(job.p, 0, 1)})`;
+      }
+
+      /* Trimming */
+      function changed() {
+        s.error = "";
+        s.saved = s.failed = false;
+        render();
+      }
+      function setEdge(edge, value) {
+        if (edge === "a") s.a = clamp(Math.round(value), 0, s.b - 1);
+        else s.b = clamp(Math.round(value), s.a + 1, DUR);
+        active().t = edge === "a" ? s.a : s.b;
+        changed();
+      }
+      function drag(el, move) {
+        el.addEventListener("pointerdown", (e) => {
+          if (s.job || e.button) return;
+          e.preventDefault();
+          el.focus();
+          el.setPointerCapture(e.pointerId);
+          const start = { x: e.clientX, a: s.a, b: s.b },
+            perPx = (s.v1 - s.v0) / $("track").clientWidth,
+            player = active(),
+            was = player.playing;
+          player.playing = false;
+          s.drag = el;
+          const onMove = (ev) => move(start, (ev.clientX - start.x) * perPx);
+          el.addEventListener("pointermove", onMove);
+          const end = () => {
+            el.removeEventListener("pointermove", onMove);
+            s.drag = null;
+            player.playing = was;
+            if (player === s.pv) player.t = s.a;
+            recentre();
+            render();
+          };
+          el.addEventListener("lostpointercapture", end, { once: true });
+        });
+      }
+      drag($("hStart"), (from, d) => setEdge("a", clamp(from.a + d, s.v0, s.v1)));
+      drag($("hEnd"), (from, d) => setEdge("b", clamp(from.b + d, s.v0, s.v1)));
+      drag($("range"), (from, d) => {
+        const length = from.b - from.a;
+        s.a = Math.round(clamp(from.a + d, Math.ceil(s.v0), Math.floor(s.v1) - length));
+        s.b = s.a + length;
+        active().t = s.a;
+        changed();
+      });
+      for (const [id, edge] of [
+        ["hStart", "a"],
+        ["hEnd", "b"],
+      ])
+        $(id).addEventListener("keydown", (e) => {
+          const step = {
+            ArrowLeft: -1,
+            ArrowDown: -1,
+            ArrowRight: 1,
+            ArrowUp: 1,
+            PageDown: -10,
+            PageUp: 10,
+          }[e.key];
+          if (!step || s.job) return;
+          e.preventDefault();
+          setEdge(edge, s[edge] + step);
+          recentre();
+          render();
+        });
+      function typed() {
+        const a = parse($("tStart").value),
+          b = parse($("tEnd").value);
+        const bad = { tStart: isNaN(a) || a >= DUR, tEnd: isNaN(b) || b > DUR || b <= a };
+        s.error =
+          isNaN(a) || isNaN(b)
+            ? "Enter a time like 1:23."
+            : a >= DUR || b > DUR
+              ? `The video ends at ${fmt(DUR)}.`
+              : b <= a
+                ? "End must be after start."
+                : "";
+        for (const id in bad) $(id).setAttribute("aria-invalid", bad[id]);
+        if (!s.error) {
+          s.a = a;
+          s.b = b;
+          recentre();
+        } else setPreview(false);
+        s.saved = s.failed = false;
+        render();
+      }
+      for (const id of ["tStart", "tEnd"]) {
+        $(id).addEventListener("change", typed);
+        $(id).addEventListener("keydown", (e) => {
+          if (e.key === "Enter") typed();
+        });
+      }
+      const now = (id) => {
+        if (s.job) return;
+        $(id).value = fmt(active().t);
+        typed();
+      };
+      $("nowStart").onclick = () => {
+        // Past the end, the clip moves along and keeps its length instead of showing an error.
+        const t = Math.floor(active().t);
+        if (!s.job && t >= s.b) {
+          const length = s.b - s.a;
+          $("tEnd").value = fmt(Math.min(t + length, DUR));
+        }
+        now("tStart");
+      };
+      $("nowEnd").onclick = () => now("tEnd");
+
+      /* Buttons */
+      document.querySelectorAll(".clip").forEach((b) => {
+        b.onclick = () => toggle($("panel").hidden);
+      });
+      document.querySelector(".close").onclick = () => toggle(false);
+      document.querySelectorAll(".back").forEach((b) => {
+        b.onclick = () => show("main");
+      });
+      document.querySelectorAll("[data-open]").forEach((b) => {
+        b.onclick = () => {
+          if (!s.job) {
+            opener = b;
+            show(b.dataset.open);
+          }
+        };
+      });
+      $("preview").onclick = () => {
+        if (s.job || s.error) return;
+        setPreview(!s.preview);
+        render();
+      };
+      $("save").onclick = () => {
+        if (s.job) stopJob();
+        else if (!s.error) startJob();
+      };
+      $("name").oninput = () => {
+        s.name = $("name").value.trim();
+      };
+      $("name").onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          show("main");
+        }
+      };
+      $("panel").addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if ($("view-main").hidden) show("main");
+          else toggle(false);
+        }
+        const radio = e.target.closest('[role="radio"]');
+        if (radio && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault();
+          (e.key === "ArrowDown"
+            ? radio.nextElementSibling
+            : radio.previousElementSibling
+          )?.focus();
+        }
+      });
+      const interrupt = () => {
+        if (s.job) {
+          stopJob();
+          $("note").textContent = "Saving stopped because the video was paused or skipped.";
+        }
+      };
+      $("play").onclick = () => {
+        const to = !s.playing;
+        interrupt();
+        s.playing = to;
+        s.resume = false;
+      };
+      $("seek").onclick = (e) => {
+        interrupt();
+        const r = $("seek").getBoundingClientRect();
+        s.t = ((e.clientX - r.left) / r.width) * DUR;
+        render();
+      };
+      $("mode").onchange = () => {
+        document.body.dataset.mode = $("mode").value;
+        if (!$("panel").hidden) render();
+      };
+      $("best").onchange = () => {
+        if (s.job) stopJob();
+        s.best = s.player = Number($("best").value);
+        s.quality = s.upscale = 0;
+        show("main");
+      };
+
+      $("panePlay").onclick = () => {
+        s.pv.playing = !s.pv.playing;
+      };
+      $("see").oninput = () => {
+        document.documentElement.style.setProperty("--see", $("see").value + "%");
+        $("seeOut").textContent = $("see").value + "%";
+      };
+
+      /* Fake video: drawn at the player's quality, so choosing 360p visibly softens it. */
+      function draw(c, t) {
+        const tall = document.body.dataset.mode === "shorts",
+          h = Math.min(s.player, 1080),
+          w = Math.round(h * (tall ? 9 / 16 : 16 / 9));
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+        const g = c.getContext("2d"),
+          H = 1080,
+          W = (w / h) * H,
+          k = h / H,
+          day = (t % 60) / 60;
+        g.setTransform(k, 0, 0, k, 0, 0);
+        const sky = g.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, `hsl(${215 - day * 15} 45% ${18 + day * 32}%)`);
+        sky.addColorStop(1, `hsl(${25 + day * 15} 65% ${45 + day * 20}%)`);
+        g.fillStyle = sky;
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = "#ffe9b0";
+        g.beginPath();
+        g.arc(W * (0.15 + day * 0.6), H * (0.7 - day * 0.45), 70, 0, 7);
+        g.fill();
+        for (let layer = 0; layer < 3; layer++) {
+          g.fillStyle = `hsl(${150 - layer * 10} 28% ${30 - layer * 8}%)`;
+          g.beginPath();
+          g.moveTo(0, H);
+          for (let x = 0; x <= W; x += 12)
+            g.lineTo(
+              x,
+              H * (0.6 + layer * 0.12) +
+                Math.sin((x + t * 40 * (layer + 1)) / (210 - layer * 40)) * 45,
+            );
+          g.lineTo(W, H);
+          g.fill();
+        }
+        if ($("bright").checked) {
+          g.fillStyle = "#fffffff0";
+          g.fillRect(0, 0, W, H);
+        }
+        g.fillStyle = $("bright").checked ? "#000" : "#fff";
+        g.font = "500 64px Roboto, Arial";
+        g.fillText(`${fmt(t)}.${Math.floor((t % 1) * 10)}`, 48, 100);
+      }
+      /** The panel's preview: a second player with its own time and pause button. */
+      function drawPane() {
+        draw($("mini"), s.pv.t);
+        $("paneTime").textContent = `${fmt(clamp(s.pv.t - s.a, 0, s.b - s.a))} / ${fmt(s.b - s.a)}`;
+        icon($("panePlay"), s.pv.playing ? "pause" : "play");
+        $("panePlay").setAttribute("aria-label", s.pv.playing ? "Pause preview" : "Play preview");
+      }
+      let last = performance.now();
+      requestAnimationFrame(function tick(time) {
+        const dt = Math.min((time - last) / 1000, 0.25);
+        last = time;
+        if (s.playing) s.t = Math.min(s.t + dt, DUR);
+        if (s.t >= DUR) s.playing = false;
+        if (s.preview && s.pv.playing) {
+          s.pv.t += dt;
+          if (s.pv.t >= s.b || s.pv.t < s.a) s.pv.t = s.a;
+        }
+        if (s.job) stepJob(dt);
+        draw($("video"), s.t);
+        if (s.preview) drawPane();
+        $("played").style.width = (s.t / DUR) * 100 + "%";
+        $("clock").textContent = `${fmt(s.t)} / ${fmt(DUR)}`;
+        $("playerQuality").textContent = NAMES[s.player];
+        icon($("play"), s.playing ? "pause" : "play");
+        $("play").setAttribute("aria-label", s.playing ? "Pause" : "Play");
+        const line = $("headLine");
+        at = active().t;
+        line.hidden = at < s.v0 || at > s.v1;
+        line.style.left = ((at - s.v0) / (s.v1 - s.v0)) * 100 + "%";
+        requestAnimationFrame(tick);
+      });
+      toggle(true);
+    </script>
+  </body>
+</html>

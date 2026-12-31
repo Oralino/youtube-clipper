@@ -1,7 +1,7 @@
 # Clipper for YouTube
 A Firefox extension that lets you clip part of a YouTube video and save it as an MP4 to share.
 
-> **Status:** version 1.1.1 works in Firefox and Chrome. https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/
+> **Status:** version 1.1.1 works in Firefox and Chrome. https://addons.mozilla.org/en-US/firefox/addon/clipper-for-youtube/ <!-- x-release-please-version -->
 > addons.mozilla.org; see [Install](#install).
 
 <img src="assets/screenshots/clip-panel.png" alt="The Create clip panel over a YouTube video: Start 0:10 and End 0:21 with Use current time buttons, an optional file name, and Preview and Save video buttons" width="446">
@@ -13,8 +13,9 @@ A Firefox extension that lets you clip part of a YouTube video and save it as an
 ## Features
 - A **Clip** button in the YouTube player, and beside Shorts next to Share.
 - Set a start and end time, typed or taken from the current playback position.
-- Preview the clip before saving.
-- Save the clip as an MP4 at the quality and size you're watching, to share anywhere.
+- Preview the clip in the panel, without moving the video you're watching.
+- Save the clip as an MP4 at the quality you pick, to share anywhere.
+- Optionally upscale and sharpen it.
 
 No accounts and no servers: everything happens in your browser.
 

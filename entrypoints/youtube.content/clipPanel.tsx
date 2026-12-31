@@ -3,7 +3,7 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import ClipPanel from "../../components/ClipPanel.tsx";
 import panelCss from "../../components/clipPanel.css?inline";
-import type { VideoPage } from "../../lib/videoId.ts";
+import { getVideoPage, type VideoPage } from "../../lib/videoId.ts";
 
 // Where the panel goes. Watch pages: an overlay inside the player, in every player mode (the owner's
 // choice, 2026-09-24). Shorts: the box around the player, because YouTube's Shorts overlay (title,
@@ -69,7 +69,10 @@ export async function createClipPanel(
     isolateEvents: ISOLATED_EVENTS,
     onMount: (container) => {
       const root = createRoot(container);
-      if (video) root.render(<ClipPanel video={video} onClose={onClose} />);
+      const page = getVideoPage(location.href);
+      if (video && page) {
+        root.render(<ClipPanel video={video} videoId={page.id} onClose={onClose} />);
+      }
       return root;
     },
     onRemove: (root) => root?.unmount(),

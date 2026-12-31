@@ -1,3 +1,4 @@
+import type { CopyCodec } from "../lib/streamCapture.ts";
 import { STRINGS } from "../lib/strings.ts";
 import { formatTime } from "../lib/time.ts";
 import Icon from "./Icon.tsx";
@@ -9,13 +10,36 @@ interface SaveVideoProps {
   available: boolean;
   /** The clip's length in seconds, or null until the range is valid. */
   length: number | null;
+  /** The size being upscaled to, or null. */
+  upscale: number | null;
+  /** Codec when YouTube's stream can be copied directly, or null when the clip will be recorded. */
+  copyCodec: CopyCodec | null;
+  /** Saving in the panel's own player, so the page's video is free to use. */
+  ownPlayer: boolean;
   onSave: () => void;
   onStop: () => void;
 }
 
-export default function SaveVideo({ status, available, length, onSave, onStop }: SaveVideoProps) {
-  // Converting to MP4 after recording counts as saving: the same Stop button and locked fields.
-  const saving = status.state === "saving" || status.state === "converting";
+/** Whether a save is running, in any of its steps; the panel's fields are locked then. */
+export function isSaving({ state }: SaveStatus): boolean {
+  return state === "preparing" || state === "saving" || state === "converting";
+}
+
+/**
+ * Save button, progress indicator and status/time note at the bottom of ClipPanel.
+ * Its note says copy or recording: by `copyCodec` before a save, by `status.copying` during one.
+ */
+export default function SaveVideo({
+  status,
+  available,
+  length,
+  upscale,
+  copyCodec,
+  ownPlayer,
+  onSave,
+  onStop,
+}: SaveVideoProps) {
+  const saving = isSaving(status);
   const inactive = !available && !saving;
   const noteId = saving ? "clip-save-saving-note" : "clip-save-idle-note";
   const describedBy = status.state === "failed" ? `clip-save-error ${noteId}` : noteId;
@@ -27,19 +51,53 @@ export default function SaveVideo({ status, available, length, onSave, onStop }:
       : { icon: "download" as const, label: STRINGS.save.button };
 
   const progress =
-    status.state === "saving"
-      ? {
-          text: STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
-          fraction: status.elapsed / status.total,
-        }
-      : status.state === "converting"
+    status.state === "preparing"
+      ? { text: STRINGS.save.preparing, fraction: 0 }
+      : status.state === "saving"
         ? {
-            text: STRINGS.save.converting(Math.floor(status.progress * 100)),
+            text: status.ad
+              ? STRINGS.save.waitingForAd
+              : status.copying
+                ? STRINGS.save.copying(Math.floor(status.progress * 100))
+                : STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
             fraction: status.progress,
           }
-        : null;
+        : status.state === "converting"
+          ? {
+              text:
+                upscale === null
+                  ? STRINGS.save.converting(Math.floor(status.progress * 100))
+                  : STRINGS.save.upscaling(upscale, Math.floor(status.progress * 100)),
+              fraction: status.progress,
+            }
+          : null;
+  // "Preparing" comes only after copying turned out not to work, so it's part of a recording.
+  const copying = status.state === "saving" && status.copying;
+  const waitingForAd = status.state === "saving" && status.ad;
   const savingNote =
-    status.state === "converting" ? STRINGS.save.convertingNote : STRINGS.save.savingNote;
+    status.state === "converting"
+      ? upscale === null
+        ? STRINGS.save.convertingNote
+        : STRINGS.save.upscalingNote
+      : waitingForAd
+        ? STRINGS.save.waitingForAdNote
+        : copying
+          ? STRINGS.save.savingNote
+          : ownPlayer
+            ? STRINGS.save.savingNoteRecord
+            : STRINGS.save.savingNoteMain;
+  const idleNote =
+    copyCodec !== null
+      ? upscale !== null
+        ? STRINGS.save.timeNoteCopyUpscale
+        : copyCodec === "avc1"
+          ? STRINGS.save.timeNoteCopy
+          : STRINGS.save.timeNoteCopyNonAvc
+      : length === null
+        ? STRINGS.save.timeNoteNoRange
+        : (upscale === null ? STRINGS.save.timeNote : STRINGS.save.timeNoteUpscale)(
+            formatTime(length),
+          );
 
   function handleClick() {
     if (saving) onStop();
@@ -69,24 +127,11 @@ export default function SaveVideo({ status, available, length, onSave, onStop }:
         aria-describedby={describedBy}
         onClick={handleClick}
       >
-        <Icon name={button.icon} />
+        <Icon name={button.icon} size={24} />
         {button.label}
       </button>
       <p id={noteId} className="note">
-        <Icon name="info" size={16} />
-        {saving ? (
-          savingNote
-        ) : (
-          <span>
-            {/* Saving records the clip as it plays, so it takes as long as the clip. */}
-            <span className="note-line">
-              {length === null
-                ? STRINGS.save.timeNoteNoRange
-                : STRINGS.save.timeNote(formatTime(length))}
-            </span>
-            <span className="note-line">{STRINGS.save.qualityNote}</span>
-          </span>
-        )}
+        {saving ? savingNote : idleNote}
       </p>
     </div>
   );
