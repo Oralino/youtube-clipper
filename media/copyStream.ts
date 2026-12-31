@@ -42,7 +42,7 @@ const FRAME_GAP_S = 0.05;
 const LAST_GAP_S = 0.5;
 const LATE_DATA_MS = 2000;
 const SAME_LENGTH_S = 2;
-const MAX_ADS = 5;
+const MAX_RESTARTS = 6;
 const REPLY_MS = 5000;
 const QUICK_REPLY_MS = 1000;
 
@@ -109,24 +109,32 @@ export async function copyStream(
       await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
     }
   };
+  // Asked again each time: YouTube's page sometimes reloads itself, and the old video goes on as if nothing
+  // happened, in its discarded page.
+  const currentVideo = () =>
+    frame.contentDocument?.querySelector<HTMLVideoElement>("#movie_player video") ?? null;
+  // The length also tells an ad from the video, should YouTube not mark it.
+  const isClipVideo = (video: HTMLVideoElement) =>
+    video === currentVideo() &&
+    !adShowing(video) &&
+    Math.abs(video.duration - duration) < SAME_LENGTH_S;
   const findVideo = () => {
-    const video = frame.contentDocument?.querySelector<HTMLVideoElement>("#movie_player video");
+    const video = currentVideo();
     if (!video) return null;
     video.muted = true;
     if (watchAd(video) || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
-    // The length also tells an ad from the video, should YouTube not mark it.
-    return Math.abs(video.duration - duration) < SAME_LENGTH_S && video;
+    return isClipVideo(video) && video;
   };
-  /** Gets start→end loaded: true once it is, "ad" when an ad came in between, null when stopped. */
-  const load = (video: HTMLVideoElement): Promise<true | "ad" | null> => {
+  /** Gets start→end loaded: true once it is, "again" after an ad or a reload, null when stopped. */
+  const load = (video: HTMLVideoElement): Promise<true | "again" | null> => {
     video.currentTime = start;
     void video.play().catch(() => {});
     changed = performance.now();
     patience = SLOW_STALL_MS;
     let loaded = start;
     let asked = start;
-    return waitFor<true | "ad">(() => {
-      if (watchAd(video)) return "ad";
+    return waitFor<true | "again">(() => {
+      if (watchAd(video) || !isClipVideo(video)) return "again";
       const until = loadedUntil(video, asked);
       if (until > loaded) {
         loaded = until;
@@ -149,25 +157,29 @@ export async function copyStream(
     if (!(await waitFor(() => frame.contentDocument?.getElementById("movie_player")))) return null;
     await askTracks(frame, QUICK_REPLY_MS);
 
-    // Again after every ad: the player then has a new source, without what was loaded before.
-    for (let ads = 0; ads <= MAX_ADS; ads++) {
+    // Again after every ad or reload: the player then has a new source, without what was loaded before.
+    for (let restarts = 0; restarts <= MAX_RESTARTS; restarts++) {
+      changed = performance.now();
       const video = await waitFor(findVideo);
       if (!video) return null;
-      if (!(await holdQuality(video, quality, true, isStopped))) {
+      const isGone = () => isStopped() || !isClipVideo(video);
+      if (!(await holdQuality(video, quality, true, isGone))) {
         if (isStopped()) return null;
-        if (watchAd(video)) continue;
+        if (isGone()) continue;
         throw new Error(`the player didn't switch to ${quality} in ${codec}`);
       }
       const complete = await load(video);
       if (!complete) return null;
-      if (complete === "ad") continue;
+      if (complete === "again") continue;
 
       // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
       const loadedAt = performance.now();
       const toTheEnd = end > video.duration - 1;
-      while (!watchAd(video)) {
+      while (isClipVideo(video)) {
         const tracks = await askTracks(frame, REPLY_MS);
         if (isStopped()) return null;
+        // What came with an ad, or from another page, is never used.
+        if (!isClipVideo(video)) break;
         try {
           if (!tracks) throw new Error("the player's data wasn't captured");
           const waited = performance.now() - loadedAt > LATE_DATA_MS;
@@ -181,7 +193,7 @@ export async function copyStream(
         if (isStopped()) return null;
       }
     }
-    throw new Error("ads kept interrupting the video");
+    throw new Error("ads or reloads kept interrupting the video");
   } finally {
     signal.removeEventListener("abort", cleanUp);
     cleanUp();
