@@ -38,7 +38,7 @@ export function convertInBackground(
     webm
       .arrayBuffer()
       .then((buffer) => {
-        const request: ConvertRequest = { webm: buffer, video };
+        const request: ConvertRequest = { type: "convert", webm: buffer, video };
         port.postMessage(request);
       })
       .catch(reject);

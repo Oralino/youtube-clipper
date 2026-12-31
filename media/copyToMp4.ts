@@ -1,0 +1,442 @@
+import {
+  BlobSource,
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacket,
+  EncodedPacketSink,
+  EncodedVideoPacketSource,
+  Input,
+  MP4,
+  Mp4OutputFormat,
+  Output,
+  WEBM,
+} from "mediabunny";
+import type { CopyJob } from "../lib/streamCapture.ts";
+import {
+  buildGroupBlob,
+  groupStreamRuns,
+  trimEnd,
+  type RawCapturedTrack,
+  type StreamGroup,
+} from "../lib/streamPieces.ts";
+import type { Mp4Conversion } from "./convertToMp4.ts";
+
+const EPS = 1e-4;
+const MAX_GAP_S = 0.05;
+const MAX_SELECTED_BYTES = 1_500_000_000;
+const TICK = 1 / 57600;
+const MAX_REORDER_LOOKAHEAD_S = 2;
+const MAX_REORDER_PACKETS = 64;
+
+type CopyVideoCodec = "avc" | "av1" | "vp9";
+
+interface SelectedVideo {
+  codec: CopyVideoCodec;
+  config: VideoDecoderConfig;
+  packets: EncodedPacket[];
+  bytes: number;
+}
+
+interface SelectedAudio {
+  config: AudioDecoderConfig;
+  packets: EncodedPacket[];
+  bytes: number;
+}
+
+function isCopyVideoCodec(codec: string | null): codec is CopyVideoCodec {
+  return codec === "avc" || codec === "av1" || codec === "vp9";
+}
+
+/**
+ * Verifies selected packets have no duplicates, overlaps, or gaps > 0.05 s over `[start, end]`,
+ * allowing the last packet to end up to 0.05 s before `end`. Returns an error reason, or null if clean.
+ */
+function validatePackets(
+  packets: readonly EncodedPacket[],
+  start: number,
+  end: number,
+  container: "mp4" | "webm",
+): string | null {
+  if (packets.length === 0) return "no packets in clip range";
+
+  const ordered = packets
+    .map((packet) => ({ start: packet.timestamp, end: packet.timestamp + packet.duration }))
+    .sort((a, b) => a.start - b.start);
+
+  const first = ordered[0];
+  if (!first) return "no packets in clip range";
+
+  // WebM timestamps are rounded to whole milliseconds, which can create ~1 ms apparent overlap
+  // against nominal frame duration; tolerate 2 ms for WebM and 1 ms for MP4.
+  const overlapTol = container === "webm" ? 0.002 : 0.001;
+  let maxEnd = first.end;
+  if (first.end < first.start) return `negative packet duration at ${first.start}`;
+
+  let prev = first;
+  for (let i = 1; i < ordered.length; i++) {
+    const curr = ordered[i]!;
+    if (curr.end < curr.start) return `negative packet duration at ${curr.start}`;
+    if (curr.start - prev.start <= 1e-6) {
+      return `duplicate packet timestamp at ${curr.start.toFixed(4)}s`;
+    }
+    if (curr.start < maxEnd - overlapTol) {
+      return `overlapping packets at ${curr.start.toFixed(4)}s (previous ends at ${maxEnd.toFixed(4)}s)`;
+    }
+    if (curr.end > maxEnd) maxEnd = curr.end;
+    prev = curr;
+  }
+
+  if (first.start > start + MAX_GAP_S) {
+    return `starts at ${first.start.toFixed(3)}s (after ${start.toFixed(3)}s)`;
+  }
+
+  // Stop checking gaps once the clip end is covered: B-frames can force a reference frame past `end`
+  // whose intervening B-frames were excluded, creating a harmless gap strictly after `end`.
+  let covered = first.end;
+  for (let i = 1; i < ordered.length; i++) {
+    const curr = ordered[i]!;
+    if (covered >= end - MAX_GAP_S) break;
+    if (curr.start > covered + MAX_GAP_S) {
+      return `gap from ${covered.toFixed(3)}s to ${curr.start.toFixed(3)}s`;
+    }
+    if (curr.end > covered) covered = curr.end;
+  }
+
+  if (covered < end - MAX_GAP_S) {
+    return `ends at ${covered.toFixed(3)}s (before ${end.toFixed(3)}s)`;
+  }
+  return null;
+}
+
+/**
+ * Selects the video packets covering `[start, end]` from one candidate group, starting at the last
+ * keyframe at or before `start` and reading in decode order through the last packet before `end`.
+ */
+async function readVideoGroup(
+  group: StreamGroup,
+  start: number,
+  end: number,
+  checkCancelled: () => void,
+  registerInput: (input: Input) => void,
+  unregisterInput: (input: Input) => void,
+): Promise<{ ok: true; value: SelectedVideo } | { ok: false; reason: string }> {
+  if (group.pieces.size === 0) return { ok: false, reason: "no video pieces captured" };
+
+  const input = new Input({ source: new BlobSource(buildGroupBlob(group)), formats: [MP4, WEBM] });
+  registerInput(input);
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    checkCancelled();
+    if (!track) return { ok: false, reason: "no video track in captured stream" };
+
+    const codec = await track.getCodec();
+    checkCancelled();
+    if (!isCopyVideoCodec(codec)) {
+      return { ok: false, reason: `unsupported video codec: ${String(codec)}` };
+    }
+
+    const config = await track.getDecoderConfig();
+    checkCancelled();
+    if (!config) return { ok: false, reason: "missing video decoder config" };
+
+    const sink = new EncodedPacketSink(track);
+    const keyPacket = await sink.getKeyPacket(start + EPS);
+    checkCancelled();
+    if (!keyPacket) return { ok: false, reason: "no keyframe at or before clip start" };
+
+    const raw: EncodedPacket[] = [];
+    let bytes = 0;
+    let consecutivePastEnd = 0;
+    for await (const packet of sink.packets(keyPacket)) {
+      checkCancelled();
+      if (packet.timestamp >= end - EPS) {
+        if (packet.type === "key") break;
+        if (packet.timestamp >= end + MAX_REORDER_LOOKAHEAD_S) break;
+        consecutivePastEnd++;
+        if (consecutivePastEnd > MAX_REORDER_PACKETS) break;
+      } else {
+        consecutivePastEnd = 0;
+      }
+      bytes += packet.data.byteLength;
+      if (bytes > MAX_SELECTED_BYTES) {
+        throw new Error("selected clip data exceeds 1.5 GB limit");
+      }
+      raw.push(packet);
+    }
+
+    const lastIdx = raw.findLastIndex((packet) => packet.timestamp < end - EPS);
+    if (lastIdx < 0) return { ok: false, reason: "no video packets in clip range" };
+
+    const packets = raw.slice(0, lastIdx + 1);
+    const reason = validatePackets(packets, start, end, group.container);
+    if (reason) return { ok: false, reason: `video ${reason}` };
+
+    let keptBytes = 0;
+    for (const packet of packets) keptBytes += packet.data.byteLength;
+    return { ok: true, value: { codec, config, packets, bytes: keptBytes } };
+  } finally {
+    unregisterInput(input);
+    input.dispose();
+  }
+}
+
+/**
+ * Selects AAC audio packets covering `[start, end]` from one candidate group, starting at the
+ * packet containing `start`. Rejects non-AAC audio so callers fall back to recording.
+ */
+async function readAudioGroup(
+  group: StreamGroup,
+  start: number,
+  end: number,
+  usedBytes: number,
+  checkCancelled: () => void,
+  registerInput: (input: Input) => void,
+  unregisterInput: (input: Input) => void,
+): Promise<{ ok: true; value: SelectedAudio } | { ok: false; reason: string }> {
+  if (group.pieces.size === 0) return { ok: false, reason: "no audio pieces captured" };
+
+  const input = new Input({ source: new BlobSource(buildGroupBlob(group)), formats: [MP4, WEBM] });
+  registerInput(input);
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    checkCancelled();
+    if (!track) return { ok: false, reason: "no audio track in captured stream" };
+
+    const codec = await track.getCodec();
+    checkCancelled();
+    if (codec !== "aac") {
+      return { ok: false, reason: `non-AAC audio (${String(codec)})` };
+    }
+
+    const config = await track.getDecoderConfig();
+    checkCancelled();
+    if (!config) return { ok: false, reason: "missing audio decoder config" };
+
+    const sink = new EncodedPacketSink(track);
+    let firstPacket = await sink.getPacket(start + EPS);
+    checkCancelled();
+    if (!firstPacket) {
+      firstPacket = await sink.getFirstPacket();
+      checkCancelled();
+    } else if (firstPacket.timestamp + firstPacket.duration <= start - EPS) {
+      firstPacket = await sink.getNextPacket(firstPacket);
+      checkCancelled();
+    }
+    if (!firstPacket) return { ok: false, reason: "no audio packets captured" };
+
+    const packets: EncodedPacket[] = [];
+    let bytes = 0;
+    for await (const packet of sink.packets(firstPacket)) {
+      checkCancelled();
+      if (packet.timestamp >= end - EPS) break;
+      bytes += packet.data.byteLength;
+      if (usedBytes + bytes > MAX_SELECTED_BYTES) {
+        throw new Error("selected clip data exceeds 1.5 GB limit");
+      }
+      packets.push(packet);
+    }
+
+    const reason = validatePackets(packets, start, end, group.container);
+    if (reason) return { ok: false, reason: `audio ${reason}` };
+
+    return { ok: true, value: { config, packets, bytes } };
+  } finally {
+    unregisterInput(input);
+    input.dispose();
+  }
+}
+
+/**
+ * Remuxes captured YouTube stream pieces into an exact `start`→`end` MP4 without re-encoding.
+ * Used directly in Chrome and from `entrypoints/background.ts` (via `copyInBackground`) in Firefox.
+ * Throws on any gap, duplicate/overlap, missing size, or non-AAC audio so the caller records instead.
+ */
+export function copyToMp4(job: CopyJob): Mp4Conversion {
+  let cancelled = false;
+  const activeInputs = new Set<Input>();
+  let activeOutput: Output | null = null;
+
+  const checkCancelled = () => {
+    if (cancelled) throw new Error("cancelled");
+  };
+  const registerInput = (input: Input) => {
+    activeInputs.add(input);
+  };
+  const unregisterInput = (input: Input) => {
+    activeInputs.delete(input);
+  };
+
+  const result = (async () => {
+    checkCancelled();
+    if (!Number.isFinite(job.start) || !Number.isFinite(job.end) || job.end <= job.start) {
+      throw new Error(`invalid clip range (${job.start}..${job.end})`);
+    }
+    if (!job.size || job.size.width <= 0 || job.size.height <= 0) {
+      throw new Error("missing target video size");
+    }
+    if (job.tracks.length === 0) {
+      throw new Error("nothing captured");
+    }
+
+    // Everything captured is read into memory, so its size counts too, not only the clip's.
+    const captured = job.tracks
+      .flatMap((track) => track.runs)
+      .reduce((sum, run) => sum + run.size, 0);
+    if (captured > MAX_SELECTED_BYTES)
+      throw new Error("the captured data exceeds the 1.5 GB limit");
+
+    const rawTracks: RawCapturedTrack[] = [];
+    for (const track of job.tracks) {
+      const runs: Uint8Array<ArrayBuffer>[] = [];
+      for (const blob of track.runs) {
+        checkCancelled();
+        runs.push(new Uint8Array(await blob.arrayBuffer()));
+      }
+      rawTracks.push({ type: track.type, runs });
+    }
+    checkCancelled();
+
+    const groups = groupStreamRuns(rawTracks);
+    const videoGroups = groups.filter((g) => g.kind === "video");
+    const audioGroups = groups.filter((g) => g.kind === "audio");
+    if (videoGroups.length === 0 && audioGroups.length === 0) {
+      throw new Error("nothing captured");
+    }
+    if (videoGroups.length === 0) {
+      throw new Error("no video captured");
+    }
+
+    const matchingVideo = videoGroups.filter(
+      (g) =>
+        g.size !== null && g.size.width === job.size.width && g.size.height === job.size.height,
+    );
+    if (matchingVideo.length === 0) {
+      throw new Error(`missing video size ${job.size.width}x${job.size.height}`);
+    }
+    if (audioGroups.length === 0) {
+      throw new Error("no audio captured");
+    }
+
+    let video: SelectedVideo | null = null;
+    let videoReason = "nothing captured";
+    for (const group of matchingVideo) {
+      checkCancelled();
+      const attempt = await readVideoGroup(
+        group,
+        job.start,
+        job.end,
+        checkCancelled,
+        registerInput,
+        unregisterInput,
+      );
+      if (attempt.ok) {
+        video = attempt.value;
+        break;
+      }
+      videoReason = attempt.reason;
+    }
+    if (!video) throw new Error(videoReason);
+
+    let audio: SelectedAudio | null = null;
+    let audioReason = "no audio captured";
+    for (const group of audioGroups) {
+      checkCancelled();
+      const attempt = await readAudioGroup(
+        group,
+        job.start,
+        job.end,
+        video.bytes,
+        checkCancelled,
+        registerInput,
+        unregisterInput,
+      );
+      if (attempt.ok) {
+        audio = attempt.value;
+        break;
+      }
+      audioReason = attempt.reason;
+    }
+    if (!audio) throw new Error(audioReason);
+
+    checkCancelled();
+    const target = new BufferTarget();
+    const output = new Output({
+      format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+      target,
+    });
+    activeOutput = output;
+
+    const videoSource = new EncodedVideoPacketSource(video.codec);
+    const audioSource = new EncodedAudioPacketSource("aac");
+    output.addVideoTrack(videoSource);
+    output.addAudioTrack(audioSource);
+    await output.start();
+    checkCancelled();
+
+    // Frames before `start` exist only so the decoder can reconstruct frames at `start`: squeeze
+    // them into one tick (1/57600 s) each ending at 0 because Firefox ignores the edit list.
+    const hiddenTs = video.packets
+      .map((packet) => packet.timestamp)
+      .filter((ts) => ts < job.start - EPS)
+      .sort((a, b) => a - b);
+    const rank = new Map(hiddenTs.map((ts, index) => [ts, index]));
+
+    const placeVideo = (packet: EncodedPacket) => {
+      const hiddenIndex = rank.get(packet.timestamp);
+      if (hiddenIndex !== undefined) {
+        return { timestamp: (hiddenIndex - hiddenTs.length) * TICK, duration: TICK };
+      }
+      return { timestamp: Math.max(0, packet.timestamp - job.start) };
+    };
+
+    const feedVideo = async () => {
+      let first = true;
+      for (const packet of video.packets) {
+        checkCancelled();
+        await videoSource.add(
+          packet.clone(placeVideo(packet)),
+          first ? { decoderConfig: video.config } : undefined,
+        );
+        first = false;
+      }
+      videoSource.close();
+    };
+
+    const feedAudio = async () => {
+      let first = true;
+      for (const packet of audio.packets) {
+        checkCancelled();
+        await audioSource.add(
+          packet.clone({ timestamp: packet.timestamp - job.start }),
+          first ? { decoderConfig: audio.config } : undefined,
+        );
+        first = false;
+      }
+      audioSource.close();
+    };
+
+    await Promise.all([feedVideo(), feedAudio()]);
+    checkCancelled();
+    await output.finalize();
+    checkCancelled();
+    activeOutput = null;
+
+    if (!target.buffer) throw new Error("the copy produced no file");
+    const mp4 = new Uint8Array(target.buffer);
+    trimEnd(mp4, job.end - job.start);
+    return new Blob([mp4], { type: "video/mp4" });
+  })().catch((error: unknown) => {
+    if (cancelled) throw new Error("cancelled");
+    throw error;
+  });
+
+  return {
+    result,
+    cancel: () => {
+      cancelled = true;
+      for (const input of activeInputs) input.dispose();
+      activeInputs.clear();
+      void activeOutput?.cancel().catch(() => {});
+    },
+  };
+}
