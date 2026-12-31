@@ -1,6 +1,7 @@
 import { browser } from "wxt/browser";
 import {
   CONVERT_PORT,
+  KEEP_ALIVE,
   type ConvertRequest,
   type ConvertResponse,
 } from "../media/conversionMessages.ts";
@@ -15,8 +16,8 @@ export default defineBackground(() => {
     let job: Mp4Conversion | null = null;
     const send = (response: ConvertResponse) => port.postMessage(response);
 
-    port.onMessage.addListener((request: ConvertRequest) => {
-      if (job) return;
+    port.onMessage.addListener((request: ConvertRequest | typeof KEEP_ALIVE) => {
+      if (job || request === KEEP_ALIVE) return;
       let shown = -1;
       job = convertToMp4(
         new Blob([request.webm], { type: "video/webm" }),

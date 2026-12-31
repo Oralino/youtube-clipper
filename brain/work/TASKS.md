@@ -22,6 +22,8 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Conversions over 30 seconds failed in Firefox and saved a WebM (reported by the owner with a 30s
+      clip upscaled to 2160p, 2026-12-30): Firefox closed the background page. Not released yet
 - [x] Firefox clips turned blocky after a busy scene (reported by the owner, 2026-12-30): the MP4 encoder
       had spent its data. Checked with the same video: 0.2 Mbps in the bad seconds before, clean now.
       Not released yet
