@@ -1,4 +1,5 @@
 import {
+  COPY_FRAME_ID,
   PLAYER_REPLY,
   PLAYER_REQUEST,
   type PlayerId,
@@ -27,7 +28,10 @@ function ask(request: PlayerRequest): PlayerReply {
 }
 
 function playerOf(video: HTMLVideoElement): PlayerId {
-  if (video.ownerDocument !== document) return "preview";
+  if (video.ownerDocument !== document) {
+    const frame = video.ownerDocument.defaultView?.frameElement;
+    return frame?.id === COPY_FRAME_ID ? "copy" : "preview";
+  }
   return video.closest("#shorts-player") ? "shorts-player" : "movie_player";
 }
 

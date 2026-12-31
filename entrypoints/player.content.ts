@@ -1,4 +1,5 @@
 import {
+  COPY_FRAME_ID,
   PLAYER_REPLY,
   PLAYER_REQUEST,
   type PlayerId,
@@ -17,9 +18,11 @@ function setQuality(player: Player, quality: string) {
 const STORED_QUALITY = "yt-player-quality";
 
 function findPlayer(id: PlayerId): Player | null {
-  if (id !== "preview") return document.getElementById(id);
+  if (id !== "preview" && id !== "copy") return document.getElementById(id);
   const panel = document.querySelector("clip-ext-panel")?.shadowRoot;
-  const page = panel?.querySelector("iframe")?.contentDocument;
+  const frame =
+    id === "copy" ? document.getElementById(COPY_FRAME_ID) : panel?.querySelector("iframe");
+  const page = (frame as HTMLIFrameElement | null | undefined)?.contentDocument;
   return page?.getElementById("movie_player") ?? null;
 }
 

@@ -10,9 +10,13 @@ import {
   videoTitleFrom,
 } from "../lib/recording.ts";
 import { fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
+import { copyInBackground } from "../media/copyInBackground.ts";
+import { loadStream } from "../media/copyStream.ts";
+import { copyToMp4 } from "../media/copyToMp4.ts";
 import { holdQuality, readQuality, releaseQuality } from "../media/playerQuality.ts";
 import { seekPaused } from "../media/seek.ts";
 
@@ -79,6 +83,9 @@ const convert: typeof convertInBackground = import.meta.env.FIREFOX
   ? convertInBackground
   : convertToMp4;
 
+// Mediabunny is only in Firefox's background page, so a copied stream is put together there too.
+const joinStream: typeof copyInBackground = import.meta.env.FIREFOX ? copyInBackground : copyToMp4;
+
 const SAVED_MS = 2000;
 // Long clips get a progress announcement this often; shorter ones only at the start and end.
 const ANNOUNCE_EVERY_S = 30;
@@ -93,7 +100,8 @@ const RELOAD_REASON_MS = 300;
 const REVOKE_MS = 60_000;
 
 /**
- * Saves start→end of the video to a file by playing it in real time and recording what plays, in the
+ * Saves start→end of the video to a file. It first tries to copy YouTube's own data (`copy`), which loses
+ * nothing and takes seconds; if that can't be done it plays the clip in real time and records it, in the
  * player `getSource` gives: normally the panel's own, so the page's video can be watched, paused or
  * skipped meanwhile. Unmounting (closing the panel, changing video) discards a recording in progress.
  * `mainVideo` is the page's video, whose frame rate is measured for the bitrate.
@@ -106,12 +114,12 @@ export default function useClipRecorder(
   // Ends the recording in progress with the given outcome.
   const finish = useRef<((outcome: Outcome) => void) | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // The MP4 conversion after recording (Firefox), so Stop saving and closing can cancel it.
+  // The MP4 conversion after recording (Firefox), or the joining of a copied stream, so Stop saving and closing can cancel it.
   const conversion = useRef<Mp4Conversion | null>(null);
   // Set while a failed MP4 recording is shutting down before its WebM retry. `finish` is already
   // cleared then, so Stop saving and closing cancel the retry through this instead.
   const pendingRetry = useRef<{ cancelled: boolean } | null>(null);
-  // Set while the player switches quality, before the recording exists.
+  // Set while a stream is copied or the player switches quality, before the recording exists.
   const preparing = useRef<{ cancelled: boolean } | null>(null);
   const frameRate = useRef(new FrameRateMeter());
   const emit = useRef(onEvent);
@@ -226,7 +234,53 @@ export default function useClipRecorder(
   }
 
   /**
-   * Saves a clip: first makes the player hold one quality (see media/playerQuality.ts), because every
+   * Saves the clip as an exact copy of what YouTube sends: loadStream gets the data and copyToMp4 puts it
+   * in an MP4. Returns false when that isn't possible, so `save` records the clip instead; true when it's
+   * saved, or was stopped.
+   */
+  async function copy(request: SaveRequest, attempt: { cancelled: boolean }): Promise<boolean> {
+    const { start, end } = request;
+    const info = readQuality(mainVideo);
+    const quality = request.quality ?? info?.current;
+    const codec = info?.options.find((option) => option.quality === quality)?.codec;
+    const videoId = getVideoPage(location.href)?.id;
+    // Upscaling changes the picture, and a live stream has no fixed times to copy between.
+    if (request.upscale !== null || !Number.isFinite(mainVideo.duration)) return false;
+    if (!quality || !codec || !videoId) return false;
+
+    const total = end - start;
+    setStatus({ state: "saving", elapsed: 0, total, copying: true });
+    emit.current({ type: "started", total, copying: true });
+    let joining: Mp4Conversion | null = null;
+    try {
+      const job = await loadStream(
+        { videoId, start, end, quality, codec },
+        (elapsed) => {
+          if (attempt.cancelled) return;
+          setStatus({ state: "saving", elapsed, total, copying: true });
+        },
+        () => attempt.cancelled,
+      );
+      if (!job || attempt.cancelled) return true;
+      joining = joinStream(job);
+      conversion.current = joining;
+      const mp4 = await joining.result;
+      if (attempt.cancelled || conversion.current !== joining) return true;
+      conversion.current = null;
+      preparing.current = null;
+      const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
+      saved(mp4, clipFileName(request.name, fallback, "mp4"));
+      return true;
+    } catch (error) {
+      if (attempt.cancelled) return true;
+      if (conversion.current === joining) conversion.current = null;
+      console.warn("[Clipper for YouTube] Couldn't copy the video; recording it instead:", error);
+      return false;
+    }
+  }
+
+  /**
+   * Saves a clip, as a copy if `copy` can. Otherwise it first makes the player hold one quality (see media/playerQuality.ts), because every
    * change makes YouTube reload the video, which cuts a recording off. Then records.
    */
   async function save(request: SaveRequest) {
@@ -234,6 +288,8 @@ export default function useClipRecorder(
     clearTimeout(savedTimer.current);
     const attempt = { cancelled: false };
     preparing.current = attempt;
+    if (await copy(request, attempt)) return;
+    if (attempt.cancelled) return;
     setStatus({ state: "preparing" });
     const isStopped = () => attempt.cancelled;
     const source = await request.getSource(isStopped);
@@ -548,7 +604,9 @@ export default function useClipRecorder(
 
   /** "Stop saving": discard the recording (or its conversion) and pause where the video is. */
   function stop() {
-    if (cancelPreparing() || cancelRetry() || cancelConversion()) {
+    // All of them: while a copied stream is joined, both the attempt and the joining are running.
+    const cancelled = [cancelPreparing(), cancelRetry(), cancelConversion()];
+    if (cancelled.includes(true)) {
       setStatus({ state: "idle" });
       emit.current({ type: "stopped" });
       return;
