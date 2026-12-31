@@ -1,4 +1,4 @@
-/** The video formats a clip can be copied in, best supported first. */
+/** The video formats a clip can be copied in. */
 export type CopyCodec = "avc1" | "av01" | "vp9";
 
 /** What one of the player's buffers was given, from entrypoints/capture.content.ts. */

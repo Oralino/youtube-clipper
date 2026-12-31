@@ -26,6 +26,7 @@ const OVERLAP_S = 1;
 // YouTube loads this much without being asked; less than that isn't worth a seek.
 const MIN_STEP_S = 3;
 const REPLY_MS = 5000;
+const QUICK_REPLY_MS = 1000;
 
 /**
  * Loads start→end of a video in a hidden player of its own and returns the data YouTube sent, for
@@ -66,6 +67,8 @@ export async function loadStream(
 
     const video = await waitFor(findVideo);
     if (!video) return null;
+    // Missing in a tab that was open before the extension was installed or updated, until it's reloaded.
+    await takeTracks(frame, QUICK_REPLY_MS);
     if (!(await holdQuality(video, quality, true, isStopped))) {
       if (isStopped()) return null;
       throw new Error(`the player didn't switch to ${quality} in ${codec}`);
@@ -128,7 +131,7 @@ function loadedUntil(video: HTMLVideoElement, time: number): number {
 }
 
 /** Asks entrypoints/capture.content.ts in the frame for what the player was given. */
-function takeTracks(frame: HTMLIFrameElement): Promise<CapturedTrack[]> {
+function takeTracks(frame: HTMLIFrameElement, timeout = REPLY_MS): Promise<CapturedTrack[]> {
   return new Promise((resolve, reject) => {
     const finish = () => {
       clearTimeout(timer);
@@ -144,9 +147,9 @@ function takeTracks(frame: HTMLIFrameElement): Promise<CapturedTrack[]> {
     const timer = setTimeout(() => {
       finish();
       reject(new Error("the capture script didn't answer"));
-    }, REPLY_MS);
+    }, timeout);
     window.addEventListener("message", receive);
-    frame.contentDocument?.dispatchEvent(new CustomEvent(CAPTURE_REQUEST));
+    frame.contentDocument?.dispatchEvent(new CustomEvent(CAPTURE_REQUEST, { bubbles: true }));
   });
 }
 

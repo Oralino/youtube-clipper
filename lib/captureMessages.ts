@@ -26,7 +26,8 @@ export function captureCodec(frameName: string): CopyCodec | null {
 
 /**
  * Whether YouTube may use a media type in a frame that allows `codec`: only that video format, and only AAC
- * sound, which every MP4 player knows. Types naming no codec pass, since YouTube probes with those too.
+ * sound, which every MP4 player knows. H.264 stays allowed beside AV1, because YouTube's player doesn't
+ * start on AV1 alone (Firefox, 2026-12-30); AV1 is only chosen for qualities that have no H.264. Types naming no codec pass, since YouTube probes with those too.
  */
 export function captureAllows(codec: CopyCodec, type: string): boolean {
   const kind = /^\s*(video|audio)\//i.exec(type)?.[1]?.toLowerCase();
@@ -38,7 +39,8 @@ export function captureAllows(codec: CopyCodec, type: string): boolean {
     if (/^(mp4a\.40|mp4a$)/.test(name)) return true;
     if (codec === "vp9") return /^(vp9(\.0)?$|vp09\.00)/.test(name);
     // The fourth field of AV1 is its bit depth; more than 8 is HDR.
-    if (codec === "av01") return /^av01(\.\d+\.\w+(\.08|$)|$)/.test(name);
+    if (codec === "av01" && /^av01(\.\d+\.\w+(\.08|$)|$)/.test(name)) return true;
+    if (codec === "av01") return name.startsWith("avc1");
     return name.startsWith(codec);
   });
 }

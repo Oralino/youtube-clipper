@@ -9,8 +9,9 @@ import {
 import type { QualityInfo } from "../lib/quality.ts";
 
 const POLL_MS = 100;
-// The new quality has to stay ready this many checks in a row: YouTube reloads the video on a change.
-const STEADY_CHECKS = 4;
+// The new quality has to stay ready this long, over at least two checks: YouTube reloads the video on a
+// change. Not a number of checks, because in a covered window each one can take 2 seconds.
+const STEADY_MS = 300;
 const TIMEOUT_MS = 15_000;
 const NUDGE_MS = 1500;
 const STUCK_MS = 4000;
@@ -57,7 +58,7 @@ export async function holdQuality(
   if (!wanted) return !required;
   ask({ action: "hold", player, quality: wanted });
   const started = performance.now();
-  let steady = 0;
+  let steadySince: number | null = null;
   let nudged = false;
   while (performance.now() - started < TIMEOUT_MS) {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -66,14 +67,16 @@ export async function holdQuality(
       return false;
     }
     const ready = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !video.seeking;
-    steady = ready && readQuality(video)?.current === wanted ? steady + 1 : 0;
+    const steady = ready && readQuality(video)?.current === wanted;
+    if (!steady) steadySince = null;
+    else steadySince ??= performance.now();
     // In a hidden window YouTube loads nothing for a paused video, so it has to play for a moment.
     if (ready && nudged) video.pause();
     else if (!ready && !nudged && performance.now() - started > NUDGE_MS) {
       nudged = true;
       video.play().catch(() => {});
     }
-    if (steady >= STEADY_CHECKS) return true;
+    if (steadySince !== null && performance.now() - steadySince >= STEADY_MS) return true;
     // The right quality at a spot that won't load: seekPaused gets it going again.
     const stuck = performance.now() - started > STUCK_MS && !ready;
     if (stuck && readQuality(video)?.current === wanted) {

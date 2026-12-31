@@ -54,7 +54,7 @@ describe("copyCodec", () => {
     ).toBe("vp9");
   });
 
-  it("picks the best codec in order avc1, av01, vp9", () => {
+  it("picks the best codec in order avc1, vp9, av01", () => {
     const all = [
       { quality: "hd1080", mimeType: 'video/webm; codecs="vp9"' },
       { quality: "hd1080", mimeType: 'video/mp4; codecs="av01.0.13M.08"' },
@@ -66,7 +66,7 @@ describe("copyCodec", () => {
       { quality: "hd2160", mimeType: 'video/webm; codecs="vp09.00.51.08.01.01.01.01.00"' },
       { quality: "hd2160", mimeType: 'video/mp4; codecs="av01.0.13M.08"' },
     ];
-    expect(copyCodec(noAvc, "hd2160")).toBe("av01");
+    expect(copyCodec(noAvc, "hd2160")).toBe("vp9");
   });
 
   it("ignores HDR formats", () => {

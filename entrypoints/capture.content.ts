@@ -76,7 +76,7 @@ function capture(codec: CopyCodec) {
     return changeType.call(this, type);
   };
 
-  document.addEventListener(CAPTURE_REQUEST, () => {
+  window.addEventListener(CAPTURE_REQUEST, () => {
     // Only the source that plays now: another one held an ad or another quality.
     const video = document.querySelector<HTMLVideoElement>("#movie_player video");
     const source = video && (urls.get(video.currentSrc || video.src) ?? video.srcObject);

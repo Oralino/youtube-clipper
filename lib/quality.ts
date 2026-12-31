@@ -15,7 +15,9 @@ export interface QualityInfo {
   current: string;
 }
 
-const CODEC_RANK: Record<CopyCodec, number> = { avc1: 0, av01: 1, vp9: 2 };
+// H.264 plays everywhere. VP9 before AV1, which YouTube's player often won't use (Chrome never got it above
+// 1080p, 2026-12-30).
+const CODEC_RANK: Record<CopyCodec, number> = { avc1: 0, vp9: 1, av01: 2 };
 
 /**
  * Extracts a copyable SDR video codec from a format MIME type; used by `copyCodec`.
@@ -46,7 +48,7 @@ function parseCopyCodec(mimeType: string): CopyCodec | null {
 }
 
 /**
- * Picks the best copyable SDR video codec YouTube offers for `quality` (avc1 > av01 > vp9).
+ * Picks the best copyable SDR video codec YouTube offers for `quality` (avc1 > vp9 > av01).
  * Called by `entrypoints/player.content.ts` on `adaptiveFormats`; returns null when none match.
  */
 export function copyCodec(

@@ -16,7 +16,7 @@ describe("captureCodec", () => {
 });
 
 describe("captureAllows", () => {
-  it("allows only the chosen video format", () => {
+  it("allows only the chosen video format, and H.264 beside AV1", () => {
     const h264 = 'video/mp4; codecs="avc1.64002A"';
     const av1 = 'video/mp4; codecs="av01.0.13M.08"';
     const vp9 = 'video/webm; codecs="vp09.00.51.08.01.01.01.01.00"';
@@ -26,7 +26,7 @@ describe("captureAllows", () => {
       false,
     ]);
     expect([h264, av1, vp9].map((type) => captureAllows("av01", type))).toEqual([
-      false,
+      true,
       true,
       false,
     ]);
