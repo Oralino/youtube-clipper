@@ -72,6 +72,9 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    resolution played, for mid-clip changes; AAC if available, otherwise Opus copied):
    - **Firefox:** in the background page, over a runtime port (disconnecting cancels). Conversion
      failed in Firefox's content script.
+     `SteadyEncoder` restarts Firefox's H.264 encoder every 2 seconds: its rate control only holds the
+     average over the whole file, so after a busy second the rest got too little and turned into blocks.
+     It ignores `bitrateMode` and quantizers. Chrome's encoder doesn't need this (measured 2026-12-30).
    - **Chrome:** in the content script with the software encoder, since the background is a service
      worker whose port can't carry the file. The choice is made at build time
      (`import.meta.env.FIREFOX`), so Mediabunny is only in Chrome's content script.

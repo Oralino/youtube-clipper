@@ -22,6 +22,9 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] Firefox clips turned blocky after a busy scene (reported by the owner, 2026-12-30): the MP4 encoder
+      had spent its data. Checked with the same video: 0.2 Mbps in the bad seconds before, clean now.
+      Not released yet
 - [x] Pausing the video stopped a save (reported by the owner, 2026-12-30): saves now record the panel's
       own player instead of the page's video. Not released yet
 - [x] A clip saved while the window was covered or minimised ran up to a second too long, and could fail

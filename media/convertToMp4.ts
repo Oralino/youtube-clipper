@@ -6,10 +6,14 @@ import {
   Input,
   Mp4OutputFormat,
   Output,
+  registerEncoder,
   WEBM,
 } from "mediabunny";
 import { AUDIO_BPS } from "../lib/recording.ts";
+import { SteadyEncoder } from "./steadyEncoder.ts";
 import { createUpscaler } from "./upscaler.ts";
+
+if (import.meta.env.FIREFOX) registerEncoder(SteadyEncoder);
 
 export interface Mp4Conversion {
   /** Resolves with the MP4, or rejects if the conversion failed or was cancelled. */
