@@ -12,7 +12,7 @@ entrypoints/
   youtube.content/     content script on www/m.youtube.com: index.ts (navigation), clipButton.ts (player),
                        shortsButton.ts (Shorts action bar), clipPanel.tsx
   background.ts        background page (Firefox) / service worker (Chrome): converts WebM to MP4
-components/            React panel: ClipPanel, TimeField, SaveVideo, Icon, useClipRecorder, usePreviewLoop
+components/            React panel: ClipPanel, TimeField, SaveVideo, Icon, TrimBar, PreviewPane, PanelBackdrop, menu parts, useClipRecorder
 lib/                   pure, unit-tested logic: time, clipForm, recording (format, bitrate, file names), videoId, strings
 media/                 browser-only media work: convertToMp4, convertInBackground, conversionMessages
 brain/                 project docs: product/, design/, engineering/, work/ (see CLAUDE.md)
@@ -40,16 +40,15 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    the player (`.html5-video-player`) has `ad-showing`.
 4. **Preview** (`PreviewPane`): the watch page of the same video in a small same-origin iframe, reduced
    to its `<video>` with an injected style and driven from here, so the page's own video isn't touched.
-   Loaded on first use and kept, paused, while the panel is open. If it isn't ready in 15s,
-   `usePreviewLoop` loops the clip in the page's video instead.
+   It loads and plays when the panel opens, silent while the page's video plays. If it isn't ready in
+   15s, the panel goes on without a preview.
    **Quality** (`media/playerQuality.ts`): the player's methods exist only in the page's world, so
    `player.content.ts` (`world: "MAIN"`) calls them, and the two talk with DOM events carrying JSON
    strings. Before a save, `holdQuality` sets the chosen quality (or pins the one playing, so "Auto"
    can't change it) and waits until it's ready; `releaseQuality` puts the user's setting back, also on
    `pagehide`, since YouTube remembers it.
 5. **Save video** (`useClipRecorder`): records the preview's player, muted (a muted video still records
-   its sound), so the page's video can be watched, paused or skipped meanwhile. Closed, that player sits
-   under the panel's painted background, not in `display: none`. Only if it doesn't load is the page's
+   its sound), so the page's video can be watched, paused or skipped meanwhile. Only if it doesn't load is the page's
    video recorded; then pausing or skipping it stops the save. It uses `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
    scaled to the playing resolution and frame rate (~0.1 bits per pixel per frame, 192 kbps audio).

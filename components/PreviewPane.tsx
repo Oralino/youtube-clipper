@@ -3,6 +3,7 @@ import { STRINGS } from "../lib/strings.ts";
 import { formatTime } from "../lib/time.ts";
 import type { Range } from "../lib/trim.ts";
 import { RUN_UP_S } from "../media/seek.ts";
+import { adShowing } from "../media/ad.ts";
 import Icon from "./Icon.tsx";
 
 interface PreviewPaneProps {
@@ -10,9 +11,7 @@ interface PreviewPaneProps {
   /** The page's own video, for its sound level. */
   mainVideo: HTMLVideoElement;
   range: Range;
-  /** Closed, it stays loaded and paused, so opening it again is instant and a save can use it. */
-  open: boolean;
-  /** A save is using this player (useClipRecorder): silent, and left alone here. */
+  /** A save is recording this player (useClipRecorder): silent, and only watched here. */
   saving: boolean;
   /** The player's video once it's loaded, for the save. */
   ownVideo: RefObject<HTMLVideoElement | null>;
@@ -22,13 +21,11 @@ interface PreviewPaneProps {
   onTime: (time: number) => void;
   /** The second player didn't load (offline, blocked or removed by YouTube). */
   onUnavailable: () => void;
-  /** An ad shows or ends, so the panel can make room for it during a save. */
-  onAd: (ad: boolean) => void;
 }
 
 const LOAD_TIMEOUT_MS = 15_000;
 const RETRY_PLAY_MS = 500;
-const CLOSED_CHECK_MS = 200;
+const HIDDEN_CHECK_MS = 200;
 const STUCK_MS = 1500;
 const SEEK_TOLERANCE_S = 0.5;
 const STYLE_ID = "clip-ext-preview-style";
@@ -51,13 +48,11 @@ export default function PreviewPane({
   videoId,
   mainVideo,
   range,
-  open,
   saving,
   ownVideo,
   scrubTo,
   onTime,
   onUnavailable,
-  onAd,
 }: PreviewPaneProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -67,33 +62,25 @@ export default function PreviewPane({
   // Only the address the frame starts with: changing it would reload the frame.
   const [source] = useState(() => `/watch?v=${videoId}&t=${range.start}s`);
 
-  const latest = useRef({ range, open, saving, scrubTo, playing, onTime, onUnavailable });
+  const latest = useRef({ range, saving, scrubTo, playing, onTime, onUnavailable });
   useEffect(() => {
-    latest.current = { range, open, saving, scrubTo, playing, onTime, onUnavailable };
+    latest.current = { range, saving, scrubTo, playing, onTime, onUnavailable };
   });
-
-  const reportAd = useRef(onAd);
-  useEffect(() => {
-    reportAd.current = onAd;
-  });
-  useEffect(() => reportAd.current(ad), [ad]);
 
   useEffect(() => {
     let loadedBy = performance.now() + LOAD_TIMEOUT_MS;
     let video: HTMLVideoElement | null = null;
     let lastPlay = 0;
     let lastScrub: number | null = null;
-    let wasOpen = false;
+    let wasLooping = false;
     let seekingSince = performance.now();
     let request = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const step = () => {
       const now = performance.now();
-      // Every frame while it's seen. Closed, only often enough to keep a late-loading video quiet, and
-      // in a hidden window, which draws no frames, to keep the clip looping.
-      if ((latest.current.open || latest.current.saving) && !document.hidden)
-        request = requestAnimationFrame(step);
-      else timer = setTimeout(step, CLOSED_CHECK_MS);
+      // Every frame, or by timer in a hidden window, which draws none.
+      if (!document.hidden) request = requestAnimationFrame(step);
+      else timer = setTimeout(step, HIDDEN_CHECK_MS);
       const page = frame.current?.contentDocument;
       if (page?.head && page.URL !== "about:blank" && !page.getElementById(STYLE_ID)) {
         const style = page.createElement("style");
@@ -104,19 +91,20 @@ export default function PreviewPane({
       const player = page?.getElementById("movie_player");
       const inAd = player?.classList.contains("ad-showing") ?? false;
       setAd(inAd);
-      const { range: clip, open: isOpen, saving: inUse } = latest.current;
+      const { range: clip, saving: inUse } = latest.current;
       const { scrubTo: scrub, playing: wanted } = latest.current;
       const current = player?.querySelector("video") ?? null;
       if (inUse && current && !current.muted) current.muted = true;
       if (inAd) loadedBy = now + LOAD_TIMEOUT_MS;
-      // Closed before it had loaded, it was paused; a save needs it to go on.
-      if (inUse && !video && current?.paused && now - lastPlay > RETRY_PLAY_MS) {
+      // The panel is hidden while the page's video shows an ad, so nothing may be heard from here.
+      const hiddenByAd = !inUse && adShowing(mainVideo);
+      if (!hiddenByAd && !video && current?.paused && now - lastPlay > RETRY_PLAY_MS) {
         lastPlay = now;
         current.play().catch(() => {});
       }
 
-      if (!isOpen && !inUse) {
-        wasOpen = false;
+      if (hiddenByAd) {
+        wasLooping = false;
         seekingSince = now;
         loadedBy = now + LOAD_TIMEOUT_MS;
         if (current && !current.paused) current.pause();
@@ -140,15 +128,21 @@ export default function PreviewPane({
           latest.current.onUnavailable();
         }
       }
+      if (!video || hiddenByAd || inAd) return;
+      const showTime = (time: number) => {
+        latest.current.onTime(time);
+        setShownTime(Math.floor(Math.min(Math.max(time - clip.start, 0), clip.end - clip.start)));
+      };
       if (inUse) {
-        wasOpen = false;
+        wasLooping = false;
         seekingSince = now;
+        showTime(video.currentTime);
+        return;
       }
-      if (!video || !isOpen || inUse || inAd) return;
-      if (!wasOpen) {
-        video.muted = mainVideo.muted;
-        video.volume = mainVideo.volume;
-      }
+      // One sound at a time: silent while the page's video plays.
+      const muted = mainVideo.muted || !mainVideo.paused;
+      if (video.muted !== muted) video.muted = muted;
+      if (video.volume !== mainVideo.volume) video.volume = mainVideo.volume;
 
       // A spot YouTube won't load (see media/seek.ts): from a bit earlier it does, and the check for being
       // outside the clip then goes to the right time.
@@ -171,18 +165,17 @@ export default function PreviewPane({
       }
       const time = video.currentTime;
       const outside = time >= clip.end || time < clip.start - SEEK_TOLERANCE_S;
-      if ((!wasOpen || lastScrub !== null || outside) && !video.seeking) {
+      if ((!wasLooping || lastScrub !== null || outside) && !video.seeking) {
         video.currentTime = clip.start;
       }
-      wasOpen = true;
+      wasLooping = true;
       lastScrub = null;
       if (!wanted && !video.paused) video.pause();
       if (wanted && video.paused && now - lastPlay > RETRY_PLAY_MS) {
         lastPlay = now;
         video.play().catch(() => {});
       }
-      latest.current.onTime(time);
-      setShownTime(Math.floor(Math.min(Math.max(time - clip.start, 0), clip.end - clip.start)));
+      showTime(time);
     };
     step();
     const restart = () => {
@@ -199,10 +192,8 @@ export default function PreviewPane({
     };
   }, [mainVideo, ownVideo]);
 
-  const shown = open || (saving && ad);
   return (
-    // During a save an ad has to be seen, to be skipped.
-    <div className="preview" data-parked={!shown || undefined} inert={!shown}>
+    <div className="preview">
       <div className="preview-screen" data-ad={ad || undefined}>
         <iframe
           ref={frame}
@@ -218,8 +209,11 @@ export default function PreviewPane({
         <button
           type="button"
           className="icon-button"
+          aria-disabled={saving}
           aria-label={playing ? STRINGS.panel.previewPause : STRINGS.panel.previewPlay}
-          onClick={() => setPlaying(!playing)}
+          onClick={() => {
+            if (!saving) setPlaying(!playing);
+          }}
         >
           <Icon name={playing ? "pause" : "play"} size={24} />
         </button>

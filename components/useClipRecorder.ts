@@ -10,6 +10,7 @@ import {
   videoTitleFrom,
 } from "../lib/recording.ts";
 import { fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 import { holdQuality, readQuality, releaseQuality } from "../media/playerQuality.ts";
@@ -568,11 +569,6 @@ type Outcome =
   | { kind: "retry"; cause: unknown }
   | { kind: "discard"; pause: boolean }
   | { kind: "fail"; reason: SaveFailure };
-
-/** Whether YouTube is playing an ad in this video element (used by the frame rate meter and saving). */
-function adShowing(video: HTMLVideoElement): boolean {
-  return video.closest(".html5-video-player")?.classList.contains("ad-showing") ?? false;
-}
 
 // A save that fails for an unexpected reason shows "Couldn't save the video"; this keeps the cause
 // findable in the page's console.

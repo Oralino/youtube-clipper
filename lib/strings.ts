@@ -12,7 +12,6 @@ export const STRINGS = {
     useCurrentTimeForEnd: "Use current time for end",
     trimStart: "Clip start",
     trimEnd: "Clip end",
-    preview: "Preview",
     previewLoading: "Loading preview…",
     previewPlay: "Play preview",
     previewPause: "Pause preview",

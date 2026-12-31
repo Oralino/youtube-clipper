@@ -34,14 +34,14 @@ A YouTube control, not an app. The panel looks like YouTube's own in-player menu
 ### Clip panel
 An overlay inside the player in **every player mode** (default, theater and fullscreen), with one placement (owner decision, 2026-09-24).
 - Placement: inside `#movie_player`, anchored `right: 12px; bottom: 72px` (clears the progress bar and controls), `z-index: 70` (to verify in the owner's fullscreen check: the settings menu and the progress-bar thumbnail open above it, and `bottom: 72px` clears the enlarged scrubber).
-- Size: `width: min(360px, calc(100% - 24px))`, `max-height: calc(100% - 84px)`. In small players the rows scroll and Save video stays in view. With the preview open: `min(800px, calc(100% - 24px))`, growing to the left so no control moves.
+- Size: `width: min(360px, calc(100% - 24px))`, `max-height: calc(100% - 84px)`. In small players the rows scroll and Save video stays in view. With the preview (always, unless it can't load): `min(800px, calc(100% - 24px))`.
 - Theme: dark tokens always, even when YouTube is in light mode.
 - While open it covers the bottom-right of the video.
 - During ads (`#movie_player.ad-showing`): hidden without losing what was typed, and shown again when the ad ends. This keeps it off "Skip ad" and stops "Use current time" reading the ad's time. Implemented as a `data-ad` attribute on the host with `:host([data-ad]) { display: none !important }`.
 
 Why an overlay: opening and closing it never moves the video or the title, it behaves the same in all three modes, and it appears the way YouTube's own in-player menus do.
 
-Internal layout, top to bottom: header (52px), trim bar, the two time fields, the rows (Preview, Quality, Upscale, File name; 40px each), then the Save video group. Quality, Upscale and File name open a page in place of the main one, with a back button and the same width. The preview pane sits to the left of all this.
+Internal layout, top to bottom: header (52px), trim bar, the two time fields, the rows (Quality, Upscale, File name; 40px each), then the Save video group. Quality, Upscale and File name open a page in place of the main one, with a back button and the same width. The preview pane sits to the left of all this.
 
 Focus order matches the visual order. When the panel opens, focus goes to the trim bar's start handle; opening a page moves it to the chosen option (or the name field), and going back returns it to the row. `Esc` goes back from a page, and closes the panel from the main one, returning focus to the clip button.
 *Main session:* keydown events inside the panel must not reach YouTube's shortcuts. Otherwise typing "1:23" seeks the video, because number keys jump to 10%, 20% and so on.
@@ -138,12 +138,12 @@ Shared states for every button and input:
 Windows High Contrast replaces our colours, and backgrounds carry the button shapes, the pressed and disabled states and the progress fill. A small `@media (forced-colors: active)` block restores them with system colours only; sizes don't change (`box-sizing: border-box`).
 - Buttons (tonal, primary, close): `1px solid ButtonText` border. Hover has no forced-colours look (accepted).
 - Disabled: `GrayText` text, icon and border.
-- The panel is solid `Canvas` with a `CanvasText` border. The trim bar and the switch use `CanvasText`; the playhead and a switch that is on use `Highlight`.
+- The panel is solid `Canvas` with a `CanvasText` border. The trim bar uses `CanvasText`; the playhead uses `Highlight`.
 - Invalid time field: 2px border (padding 1px less, so the text doesn't move); the error message carries the meaning.
 - Locked fields: `GrayText` border.
 - Progress: track `1px solid CanvasText` on `Canvas`, fill `CanvasText`.
 - Focus: the outline stays; forced colours keep outlines.
-- `forced-color-adjust: none` only on the progress fill and the trim bar and switch parts, so their system-colour backgrounds aren't overridden.
+- `forced-color-adjust: none` only on the progress fill and the trim bar parts, so their system-colour backgrounds aren't overridden.
 
 ### Icons
 - UI icons (panel) are simple line icons drawn for the project: 24×24 grid, `fill="none"`, `stroke="currentColor"`, stroke width 2, round caps and joins, `aria-hidden="true"`. They take the text colour of their control, including pressed and disabled.
@@ -260,10 +260,11 @@ Looks like one of YouTube's own action-bar items (Like, Share, Remix): a 48px to
 - File name page: one full-width field; its placeholder is the automatic name, `maxLength` 80, `Enter` goes back.
 
 ### Preview
-- A row with a switch (`role="switch"`), off by default. On: the pane opens with the clip looping in a player of its own; the page's video pauses, and continues afterwards if it was playing.
+- Always on (owner, 2026-12-30): opening the panel pauses the page's video and loops the clip in a player of its own. The page's video goes on when the panel closes or a save starts, if it was playing. The preview is silent while the page's video plays.
 - Pane: 16:9 video, radius 8, "Loading preview…" until it plays; below it a pause button and "0:03 / 0:15".
-- Only an ad in the pane can be clicked. If the second player can't load, the page's video loops the clip instead and the pane closes.
-- Starting a save closes the preview, and the page's video goes on if it was playing. The save uses the pane's player unseen; the pane opens by itself only for an ad there, so it can be skipped.
+- Only an ad in the pane can be clicked. If the second player can't load, the pane closes and the panel is 360px wide.
+- During a save the pane shows what's being recorded, silently, with its pause button disabled.
+- "Use current time" takes the page's video's time, not the preview's.
 
 ### Save video
 The panel's **primary** action (Subscribe style). One button that changes in place (like Preview), so focus never has to move. Status (progress or error) goes **above** the button and notes go below it, so the button itself never moves: the panel is anchored to the bottom and grows upwards, so anything added below the button would push it up under the pointer. The idle, saving and converting notes must take the same height for this to hold: `.save > .note { min-height: 54px }` reserves 3 lines. The idle note is exactly 3 lines (1 + 2, see Idle note below); the saving and converting notes may not wrap past 3 at the narrowest panel (keep them short in CONTENT.md).

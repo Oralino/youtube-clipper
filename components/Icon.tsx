@@ -1,7 +1,6 @@
 // Simple line icons drawn for this project (no third-party icon set to credit).
 const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
-  loop: "M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4",
   back: "M14 6l-6 6 6 6",
   next: "M10 6l6 6-6 6",
   quality:
