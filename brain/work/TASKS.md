@@ -6,15 +6,14 @@ Development tracker. Owner-only items are marked **(owner)**. Detailed history i
       tested on YouTube in Firefox (signed in, uBlock Origin on); left: **(owner)** a look, then the release
 - [ ] Exact copies instead of recordings, up to 4K. Tested on YouTube in Firefox
       (signed in) and Chrome; left: **(owner)** try 1080p, 1440p and 4K clips in Discord and on a phone
-- [ ] **(owner)** Upload 1.1.2 to addons.mozilla.org (skip 1.1.1, it has the quality bug); 1.0.0 is still
-      in review
-- [ ] **(owner)** New README screenshot: the old one shows the previous panel
+- [ ] **(owner)** Upload 1.1.2 to addons.mozilla.org with the pictures and icon in `assets/store/`; 1.1.1 is
+      live there, and has the quality bug
 
 ## Next
 None planned.
 
-## Launch (1.0.0 submitted to addons.mozilla.org, waiting for review)
-- [ ] **(owner)** Add the addons.mozilla.org link to `README.md` once the listing is live
+## Launch (live on addons.mozilla.org)
+- [x] The addons.mozilla.org link in `README.md`
 - [ ] **(owner)** Once Mozilla approves the add-on, download the signed `.xpi` from the developer hub
       and attach it to the GitHub release as `clipper-for-youtube-<version>.xpi` (I can upload it), then
       remove the unsigned test build from the release and README
@@ -24,6 +23,9 @@ None planned.
 None open.
 
 ## Done (milestones)
+- [x] YouTube's header (theater mode) and pop-ups no longer cover the preview; found while taking the store
+      pictures (2026-12-31). Not released yet
+- [x] Store pictures and an updated README (2026-12-31)
 - [x] A slider under the preview to go through the clip (owner request, 2026-12-31). Not released yet
 - [x] Opening the panel no longer pauses the page's video, and the preview starts paused (owner request,
       2026-12-31). Not released yet

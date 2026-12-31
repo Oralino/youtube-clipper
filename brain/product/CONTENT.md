@@ -90,8 +90,9 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 
 
 ## Screenshots and media
-- `assets/screenshots/clip-panel.png`: the clip panel, idle, owner's screenshot (2026-09-24), used in
-  the README.
+- `assets/store/1-…` to `4-…png`: 1280×800 pictures for addons.mozilla.org, also in the README (2026-12-31). The
+  panel is captured in Firefox; in the second the player's buttons are enlarged. The video is by Ariel Grausbard,
+  CC BY, and has to be credited in the README and the store's description. `icon-128.png` is the store icon.
 - `assets/screenshots/addons-card.png`: the extension in Firefox's add-ons manager, owner's
   screenshot (2026-09-24), under Install in the README. No second panel screenshot (owner, 2026-09-25).
 - The owner approves every screenshot before it goes into the README.
