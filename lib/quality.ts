@@ -6,6 +6,16 @@ export interface QualityOption {
   label: string;
   /** Best SDR video codec YouTube offers for this quality, or null if unknown or unsupported. */
   codec: CopyCodec | null;
+  /** The picture's size in that codec, or null if unknown. */
+  size: { width: number; height: number } | null;
+}
+
+/** The parts used of an entry in YouTube's list of formats. */
+export interface StreamFormat {
+  quality?: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface QualityInfo {
@@ -51,10 +61,7 @@ function parseCopyCodec(mimeType: string): CopyCodec | null {
  * Picks the best copyable SDR video codec YouTube offers for `quality` (avc1 > vp9 > av01).
  * Called by `entrypoints/player.content.ts` on `adaptiveFormats`; returns null when none match.
  */
-export function copyCodec(
-  formats: { quality?: string; mimeType?: string }[],
-  quality: string,
-): CopyCodec | null {
+export function copyCodec(formats: StreamFormat[], quality: string): CopyCodec | null {
   let best: CopyCodec | null = null;
   for (const format of formats) {
     if (!format || format.quality !== quality || typeof format.mimeType !== "string") continue;
@@ -68,8 +75,29 @@ export function copyCodec(
   return best;
 }
 
+/**
+ * The size of `quality` in `codec`, so copyToMp4 can tell that it got the right one. Asking the video itself
+ * isn't enough: Firefox can report no size for a long time in a covered window (2160p, 2026-12-30).
+ */
+export function copySize(
+  formats: StreamFormat[],
+  quality: string,
+  codec: CopyCodec | null,
+): QualityOption["size"] {
+  if (!codec) return null;
+  const format = formats.find(
+    (entry) => entry?.quality === quality && parseCopyCodec(entry.mimeType ?? "") === codec,
+  );
+  return format?.width && format.height ? { width: format.width, height: format.height } : null;
+}
+
 export function labelOf(info: QualityInfo | null, quality: string | null): string | null {
   return info?.options.find((option) => option.quality === quality)?.label ?? null;
+}
+
+/** The entry for `quality` in `info`, or null. */
+export function optionOf(info: QualityInfo | null, quality: string | null): QualityOption | null {
+  return info?.options.find((option) => option.quality === quality) ?? null;
 }
 
 /** The copyable codec for `quality` in `info`, or null if unknown or not copyable. */

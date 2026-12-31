@@ -16,6 +16,8 @@ export interface StreamRequest {
   /** YouTube's name for the quality to copy, like "hd1080". */
   quality: string;
   codec: CopyCodec;
+  /** The picture's size at that quality. */
+  size: CopyJob["size"];
 }
 
 const CHECK_MS = 100;
@@ -35,20 +37,31 @@ const QUICK_REPLY_MS = 1000;
  * Loads start→end of a video in a hidden player of its own and gives the data YouTube sent to `join`
  * (copyToMp4), whose file it returns. Used by useClipRecorder before it tries recording. The player jumps
  * ahead as soon as a stretch is loaded, so this is much faster than playing. Rejects if YouTube doesn't load
- * it (an ad, another format, a slow connection) and resolves null when stopped.
+ * it (an ad, another format, a slow connection). When `signal` stops it, the result no longer matters.
  */
 export async function copyStream(
-  { videoId, start, end, quality, codec }: StreamRequest,
+  { videoId, start, end, quality, codec, size }: StreamRequest,
   join: (job: CopyJob) => Promise<Blob>,
   onProgress: (seconds: number) => void,
-  isStopped: () => boolean,
+  signal: AbortSignal,
 ): Promise<Blob | null> {
+  const isStopped = () => signal.aborted;
   const frame = createFrame(videoId, start, codec);
   // YouTube's page focuses its player, which would take the keyboard from the panel.
   const focused = deepActiveElement();
   const keepFocus = () => {
     if (document.activeElement === frame) focused?.focus({ preventScroll: true });
   };
+  // At once when stopped, not when the wait in progress ends: by then a new save may have its own player.
+  let cleaned = false;
+  const cleanUp = () => {
+    if (cleaned) return;
+    cleaned = true;
+    // Before the quality is given back, which would otherwise make this player load more.
+    frame.remove();
+    releaseQuality();
+  };
+  signal.addEventListener("abort", cleanUp);
   document.body.append(frame);
   try {
     let changed = performance.now();
@@ -73,6 +86,7 @@ export async function copyStream(
     if (!video) return null;
     // Missing in a tab that was open before the extension was installed or updated, until it's reloaded.
     await takeTracks(frame, QUICK_REPLY_MS);
+    if (isStopped()) return null;
     if (!(await holdQuality(video, quality, true, isStopped))) {
       if (isStopped()) return null;
       throw new Error(`the player didn't switch to ${quality} in ${codec}`);
@@ -102,7 +116,6 @@ export async function copyStream(
     // The browser counts a piece as loaded while it's still coming in, and `join` can only use whole ones.
     const completeBy = performance.now() + COMPLETE_MS;
     for (;;) {
-      const size = { width: video.videoWidth, height: video.videoHeight };
       const tracks = await takeTracks(frame);
       if (isStopped()) return null;
       try {
@@ -114,9 +127,8 @@ export async function copyStream(
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
     }
   } finally {
-    // Before the quality is given back, which would otherwise make this player load more.
-    frame.remove();
-    releaseQuality();
+    signal.removeEventListener("abort", cleanUp);
+    cleanUp();
   }
 }
 

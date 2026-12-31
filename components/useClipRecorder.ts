@@ -9,7 +9,7 @@ import {
   videoBitrate,
   videoTitleFrom,
 } from "../lib/recording.ts";
-import { codecOf, fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import { optionOf, fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
 import type { CopyJob } from "../lib/streamCapture.ts";
 import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
@@ -121,7 +121,7 @@ export default function useClipRecorder(
   // cleared then, so Stop saving and closing cancel the retry through this instead.
   const pendingRetry = useRef<{ cancelled: boolean } | null>(null);
   // Set while a stream is copied or the player switches quality, before the recording exists.
-  const preparing = useRef<{ cancelled: boolean } | null>(null);
+  const preparing = useRef<Attempt | null>(null);
   const frameRate = useRef(new FrameRateMeter());
   const emit = useRef(onEvent);
   useEffect(() => {
@@ -178,6 +178,7 @@ export default function useClipRecorder(
   function cancelPreparing(): boolean {
     if (!preparing.current) return false;
     preparing.current.cancelled = true;
+    preparing.current.copying.abort();
     preparing.current = null;
     releaseQuality();
     return true;
@@ -239,15 +240,15 @@ export default function useClipRecorder(
    * in an MP4. Returns false when that isn't possible, so `save` records the clip instead; true when it's
    * saved, or was stopped.
    */
-  async function copy(request: SaveRequest, attempt: { cancelled: boolean }): Promise<boolean> {
+  async function copy(request: SaveRequest, attempt: Attempt): Promise<boolean> {
     const { start, end } = request;
     const info = readQuality(mainVideo);
     const quality = request.quality ?? info?.current;
-    const codec = codecOf(info, quality ?? null);
+    const { codec, size } = optionOf(info, quality ?? null) ?? {};
     const videoId = getVideoPage(location.href)?.id;
     // Upscaling changes the picture, and a live stream has no fixed times to copy between.
     if (request.upscale !== null || !Number.isFinite(mainVideo.duration)) return false;
-    if (!quality || !codec || !videoId) return false;
+    if (!quality || !codec || !size || !videoId) return false;
 
     const total = end - start;
     setStatus({ state: "saving", elapsed: 0, total, copying: true });
@@ -264,13 +265,13 @@ export default function useClipRecorder(
     };
     try {
       const mp4 = await copyStream(
-        { videoId, start, end, quality, codec },
+        { videoId, start, end, quality, codec, size },
         join,
         (elapsed) => {
           if (attempt.cancelled) return;
           setStatus({ state: "saving", elapsed, total, copying: true });
         },
-        () => attempt.cancelled,
+        attempt.copying.signal,
       );
       if (!mp4 || attempt.cancelled) return true;
       preparing.current = null;
@@ -291,7 +292,7 @@ export default function useClipRecorder(
   async function save(request: SaveRequest) {
     if (finish.current || preparing.current) return;
     clearTimeout(savedTimer.current);
-    const attempt = { cancelled: false };
+    const attempt: Attempt = { cancelled: false, copying: new AbortController() };
     preparing.current = attempt;
     if (await copy(request, attempt)) return;
     if (attempt.cancelled) return;
@@ -625,6 +626,12 @@ export default function useClipRecorder(
   }
 
   return { status, save, stop, clearFailure };
+}
+
+/** A save before its recording starts. `copying` stops copyStream. */
+interface Attempt {
+  cancelled: boolean;
+  copying: AbortController;
 }
 
 type Outcome =

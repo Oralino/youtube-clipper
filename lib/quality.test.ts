@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   codecOf,
   copyCodec,
+  copySize,
   fpsOf,
   labelOf,
   linesOf,
+  optionOf,
   upscaledSize,
   upscaleTargets,
 } from "./quality.ts";
@@ -20,8 +22,8 @@ describe("quality labels", () => {
   it("finds a label and codec", () => {
     const info = {
       options: [
-        { quality: "hd720", label: "720p", codec: "avc1" as const },
-        { quality: "hd2160", label: "2160p", codec: null },
+        { quality: "hd720", label: "720p", codec: "avc1" as const, size: null },
+        { quality: "hd2160", label: "2160p", codec: null, size: null },
       ],
       current: "hd720",
     };
@@ -32,6 +34,27 @@ describe("quality labels", () => {
     expect(codecOf(info, "hd2160")).toBeNull();
     expect(codecOf(info, "tiny")).toBeNull();
     expect(codecOf(null, "hd720")).toBeNull();
+    expect(optionOf(info, "hd720")?.label).toBe("720p");
+    expect(optionOf(info, null)).toBeNull();
+  });
+});
+
+describe("copySize", () => {
+  const formats = [
+    { quality: "hd1080", mimeType: 'video/webm; codecs="vp9"', width: 1918, height: 1080 },
+    { quality: "hd1080", mimeType: 'video/mp4; codecs="avc1.64002A"', width: 1920, height: 1080 },
+    { quality: "hd1440", mimeType: 'video/webm; codecs="vp9"' },
+  ];
+
+  it("gives the size of the format that will be copied", () => {
+    expect(copySize(formats, "hd1080", "avc1")).toEqual({ width: 1920, height: 1080 });
+    expect(copySize(formats, "hd1080", "vp9")).toEqual({ width: 1918, height: 1080 });
+  });
+
+  it("is null when the format or its size is missing", () => {
+    expect(copySize(formats, "hd1440", "vp9")).toBeNull();
+    expect(copySize(formats, "hd2160", "vp9")).toBeNull();
+    expect(copySize(formats, "hd1080", null)).toBeNull();
   });
 });
 

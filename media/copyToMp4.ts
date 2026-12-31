@@ -313,6 +313,8 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
     if (matchingVideo.length === 0) {
       throw new Error(`missing video size ${job.size.width}x${job.size.height}`);
     }
+    // Two versions of one size: there's no telling which of them is the quality that was asked for.
+    if (matchingVideo.length > 1) throw new Error("several versions of the video captured");
     if (audioGroups.length === 0) {
       throw new Error("no audio captured");
     }

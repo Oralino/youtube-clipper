@@ -17,6 +17,6 @@ export interface CopyJob {
   tracks: CapturedTrack[];
   start: number;
   end: number;
-  /** The size being played: with several qualities captured, only this one is used. */
+  /** The size of the chosen quality: with several captured, only this one is used. */
   size: { width: number; height: number };
 }
