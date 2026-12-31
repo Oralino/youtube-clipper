@@ -78,9 +78,8 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   const upscaleOptions = upscaleTargets(savedLines);
   // The player's quality can rise above the chosen size; then there's nothing left to upscale.
   const upscaleTo = upscale !== null && upscaleOptions.includes(upscale) ? upscale : null;
-  // Copying skips re-encoding, so it applies only without upscaling and on finite-duration videos.
-  const copyCodec =
-    upscaleTo === null && Number.isFinite(duration) ? codecOf(qualityInfo, savedQuality) : null;
+  // A live stream can't be copied, only recorded.
+  const copyCodec = Number.isFinite(duration) ? codecOf(qualityInfo, savedQuality) : null;
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>(".trim-start")?.focus({ focusVisible: false });

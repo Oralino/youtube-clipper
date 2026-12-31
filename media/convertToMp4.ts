@@ -7,6 +7,7 @@ import {
   Mp4OutputFormat,
   Output,
   registerEncoder,
+  VideoSample,
   WEBM,
 } from "mediabunny";
 import { AUDIO_BPS } from "../lib/recording.ts";
@@ -78,7 +79,7 @@ export function convertToMp4(
                 process: (sample) => {
                   const frame = sample.toVideoFrame();
                   try {
-                    return scaler.draw(frame);
+                    return new VideoSample(scaler.draw(frame));
                   } finally {
                     frame.close();
                   }

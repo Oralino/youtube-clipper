@@ -6,6 +6,7 @@ import {
   FrameRateMeter,
   intermediateBitrate,
   pickRecordingType,
+  upscaledBitrate,
   videoBitrate,
   videoTitleFrom,
 } from "../lib/recording.ts";
@@ -14,6 +15,7 @@ import type { CopyJob } from "../lib/streamCapture.ts";
 import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
+import type { CopyConversion } from "../media/conversionMessages.ts";
 import { convertToMp4, type Mp4Conversion, type Mp4Video } from "../media/convertToMp4.ts";
 import { copyInBackground } from "../media/copyInBackground.ts";
 import { copyStream } from "../media/copyStream.ts";
@@ -59,8 +61,18 @@ export type SaveStatus =
   | { state: "idle" }
   /** Waiting for the player to have the quality that will be saved. */
   | { state: "preparing" }
-  /** `ad`: the copy waits for an ad YouTube shows first. `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded. */
-  | { state: "saving"; elapsed: number; total: number; copying: boolean; ad: boolean }
+  /**
+   * `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded.
+   * `ad`: the copy waits for an ad YouTube shows first. `finishing`: everything is loaded.
+   */
+  | {
+      state: "saving";
+      elapsed: number;
+      total: number;
+      copying: boolean;
+      ad: boolean;
+      finishing?: boolean;
+    }
   | { state: "converting"; progress: number }
   | { state: "saved" }
   | { state: "failed"; reason: SaveFailure };
@@ -242,31 +254,49 @@ export default function useClipRecorder(
 
   /**
    * Saves the clip as an exact copy of what YouTube sends: copyStream gets the data and copyToMp4 puts it
-   * in an MP4. Returns false when that isn't possible, so `save` records the clip instead; true when it's
-   * saved, or was stopped.
+   * in an MP4, upscaled if asked for. Returns false when that isn't possible, so `save` records the clip
+   * instead; true when it's saved, or was stopped.
    */
   async function copy(request: SaveRequest, attempt: Attempt): Promise<boolean> {
     const { start, end } = request;
     const info = readQuality(mainVideo);
     const quality = request.quality ?? info?.current;
-    const { codec, size } = optionOf(info, quality ?? null) ?? {};
+    const { codec, size, label } = optionOf(info, quality ?? null) ?? {};
     const videoId = getVideoPage(location.href)?.id;
-    // Upscaling changes the picture, and a live stream has no fixed times to copy between.
-    if (request.upscale !== null || !Number.isFinite(mainVideo.duration)) return false;
+    // A live stream has no fixed times to copy between.
+    if (!Number.isFinite(mainVideo.duration)) return false;
     if (!quality || !codec || !size || !videoId) return false;
+
+    const lines = linesOf(label ?? null) ?? Math.min(size.width, size.height);
+    const upscale =
+      request.upscale !== null && request.upscale > lines
+        ? upscaledSize(size, lines, request.upscale)
+        : undefined;
 
     const total = end - start;
     setStatus({ state: "saving", elapsed: 0, total, copying: true, ad: false });
     emit.current({ type: "started", total, copying: true });
     // Kept in `conversion`, so Stop saving and closing the panel cancel it.
+    const settle = (joining: CopyConversion) => {
+      if (conversion.current === joining) conversion.current = null;
+    };
+    // Done as soon as the data is known to be all there, so the player doesn't stay for the encoding.
     const join = async (job: CopyJob) => {
-      const joining = joinStream(job);
+      let shown = 0;
+      const joining = joinStream({ ...job, upscale }, (progress) => {
+        const percent = Math.floor(progress * 100);
+        if (percent <= shown || attempt.cancelled) return;
+        shown = percent;
+        setStatus({ state: "converting", progress });
+      });
       conversion.current = joining;
       try {
-        return await joining.result;
-      } finally {
-        if (conversion.current === joining) conversion.current = null;
+        await Promise.race([joining.complete, joining.result]);
+      } catch (error) {
+        settle(joining);
+        throw error;
       }
+      return joining;
     };
     const { duration } = mainVideo;
     const show = (elapsed: number, ad: boolean) => {
@@ -275,22 +305,36 @@ export default function useClipRecorder(
       if (ad) emit.current({ type: "ad" });
     };
     for (let tries = 1; ; tries++) {
+      let loaded = false;
       try {
-        const mp4 = await copyStream(
+        const joining = await copyStream(
           { videoId, start, end, duration, quality, codec, size },
           request.copySlot.current,
           join,
           { onProgress: (elapsed) => show(elapsed, false), onAd: () => show(0, true) },
           attempt.copying.signal,
         );
-        if (!mp4 || attempt.cancelled) return true;
+        if (!joining) return true;
+        loaded = true;
+        if (!attempt.cancelled) {
+          if (upscale) {
+            setStatus({ state: "converting", progress: 0 });
+            emit.current({ type: "converting" });
+          } else {
+            const done = { elapsed: total, total, copying: true, ad: false, finishing: true };
+            setStatus({ state: "saving", ...done });
+          }
+        }
+        const mp4 = await joining.result.finally(() => settle(joining));
+        if (attempt.cancelled) return true;
         preparing.current = null;
         const fallback = defaultClipName(videoTitleFrom(document.title), start, end);
         saved(mp4, clipFileName(request.name, fallback, "mp4"));
         return true;
       } catch (error) {
         if (attempt.cancelled) return true;
-        const retry = tries < COPY_TRIES;
+        // Upscaling the same data again would only fail again.
+        const retry = tries < COPY_TRIES && !(loaded && upscale);
         const next = retry ? "trying again" : "recording it instead";
         console.warn(`[Clipper for YouTube] Couldn't copy the video; ${next}:`, error);
         if (!retry) return false;
@@ -519,9 +563,7 @@ export default function useClipRecorder(
           const lines = linesOf(label) ?? Math.min(recorded.width, recorded.height);
           if (request.upscale !== null && request.upscale > lines) {
             const size = upscaledSize(recorded, lines, request.upscale);
-            // Half the usual rate for that size: enlarging adds pixels but no detail to spend it on.
-            const large = videoBitrate(size.width, size.height, currentFps());
-            const bitrate = Math.max(mp4Bitrate, Math.round(large / 2));
+            const bitrate = Math.max(mp4Bitrate, upscaledBitrate(recorded, size, currentFps()));
             convertAndSave(blob, { bitrate, size, upscale: true, preferSoftware: avoidMp4 }, name);
           } else {
             const size = recorded === firstSize ? undefined : recorded;

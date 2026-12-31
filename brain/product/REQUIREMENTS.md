@@ -18,7 +18,7 @@ solo, MIT-licensed.
   - **Upscale**, off by default: enlarges and sharpens the clip (1.1.2);
   - an optional **File name**; empty means the automatic `<title> (<start>-<end>)`;
   - **Save video**, which downloads start→end as an MP4: an exact copy of YouTube's own data, or a real-time
-    recording when that isn't possible or Upscale is on.
+    recording when that isn't possible.
 - Hidden during ads; closing the panel or changing video cancels a save.
 
 ## Acceptance criteria
@@ -67,7 +67,7 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
 
 ## Owner decisions (2026-12-31)
 - **A clip starts exactly where the user chose, without a glitch in any player.** A lossless copy alone can't
-  do that: it needs hidden frames, which VLC shows in a flash. So up to 1080p the first 0 to 5 seconds, up to
+  do that: it needs hidden frames, which VLC shows in a flash. So the first 0 to 5 seconds, up to
   YouTube's next keyframe, are encoded again and the rest stays an exact copy. Starting earlier was rejected.
 
 ## Out of scope

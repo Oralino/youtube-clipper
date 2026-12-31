@@ -16,7 +16,8 @@ entrypoints/
   background.ts        background page (Firefox) / service worker (Chrome): joins and converts to MP4
 components/            React panel: ClipPanel, TimeField, SaveVideo, Icon, TrimBar, PreviewPane, PanelBackdrop, menu parts, useClipRecorder
 lib/                   pure, unit-tested logic: time, clipForm, recording (format, bitrate, file names), videoId, strings
-media/                 browser-only media work: copyStream, copyToMp4 (exact copies), convertToMp4 (recordings)
+media/                 browser-only media work: copyStream, copyToMp4 (copies; cleanStart and upscaleClip encode with
+                       encodeFrames), convertToMp4 (recordings), upscaler and trueColours (WebGL, on webgl.ts)
 brain/                 project docs: product/, design/, engineering/, work/ (see CLAUDE.md)
 assets/icon/           icon SVG sources (icon.svg for 48–128px, pixel-snapped icon-small.svg for 16–32px)
 assets/screenshots/    README screenshots
@@ -50,8 +51,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    strings. Before a save, `holdQuality` sets the chosen quality (or pins the one playing, so "Auto"
    can't change it) and waits until it's ready; `releaseQuality` puts the user's setting back, also on
    `pagehide`, since YouTube remembers it.
-5. **Save video, exact copy** (`useClipRecorder.copy`): tried first, unless Upscale is on, the video is live
-   or YouTube lists no copyable format for the quality. Nothing is encoded, so nothing is lost.
+5. **Save video, exact copy** (`useClipRecorder.copy`): tried first, unless the video is live or YouTube lists
+   no copyable format for the quality. Only the start is encoded (or everything, with Upscale).
    - `copyStream` puts the watch page in a same-origin frame, unseen in the preview pane, whose name tells `capture.content.ts`
      which format to allow. That script makes the browser claim only that format and AAC, and keeps every
      piece given to `SourceBuffer`. The format is H.264 if the quality has it (up to 1080p), else VP9, else
@@ -61,16 +62,20 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    - An ad there is waited out. The frame is then visible and usable over the preview, so the user can skip it
      (`onAd`). Afterwards the player has a new source, so loading starts again.
    - `copyToMp4` (Firefox: in the background page) picks the packets from the keyframe before the start up
-     to the end. It throws on any gap, repeat, wrong size or other sound format.
-   - `cleanStart` (H.264 only): a start between keyframes needs frames from before it, and VLC shows those
+     to the end. It throws on any gap, repeat, wrong size or other sound format. Once the data is known to be
+     complete the player goes, before any encoding (`CopyConversion.complete`).
+   - `cleanStart` (H.264 and VP9): a start between keyframes needs frames from before it, and VLC shows those
      even when an edit list hides them. So the frames from the start to YouTube's next keyframe are decoded
      and encoded with WebCodecs, and the file starts with a keyframe of its own. The rest isn't touched. The
-     encoder's header gets YouTube's colour description, or the colours would change where the parts meet.
-   - VP9 and AV1, and H.264 if that fails, keep the earlier frames, hidden by an edit list and lasting one
+     encoder's header gets YouTube's colour description, or the colours would change where the parts meet
+     (`lib/h264.ts`; for VP9 4 bits in each keyframe, `lib/vp9.ts`). It gives up when it would take over 45 s.
+   - With **Upscale** on, `upscaleClip` decodes, enlarges (`upscaler.ts`) and encodes every frame as H.264
+     instead, in the same background job in Firefox. The sound is still copied. If it fails, the clip is recorded.
+   - AV1, and the others if `cleanStart` fails, keep the earlier frames, hidden by an edit list and lasting one
      tick (1/57600 s) each, because older Firefox versions ignore edit lists too (bug 1735300).
    - The preview and the page's video aren't used. If any of it fails, it's tried once more with a fresh player; then
      the clip is recorded as below. The reasons go to the console.
-6. **Save video, recording** (the fallback, and Upscale): records the preview's player, muted (a muted video still records
+6. **Save video, recording** (the fallback): records the preview's player, muted (a muted video still records
    its sound), so the page's video can be watched, paused or skipped meanwhile. Only if it doesn't load is the page's
    video recorded; then pausing or skipping it stops the save. It uses `captureStream()` (or `mozCaptureStream()` in Firefox, whose
    audio is routed back through an AudioContext so it's still heard), then MediaRecorder at a bitrate
@@ -104,8 +109,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
      worker whose port can't carry the file. The choice is made at build time
      (`import.meta.env.FIREFOX`), so Mediabunny is only in Chrome's content script.
 
-   With **Upscale** on, both browsers record WebM, and `media/upscaler.ts` enlarges (Catmull-Rom) and
-   sharpens (contrast-adaptive) every frame with WebGL 2 during the conversion.
+   With **Upscale** on, both browsers record WebM and upscale during the conversion. `media/upscaler.ts`, also
+   used for copies, enlarges (Catmull-Rom) and sharpens (contrast-adaptive) every frame with WebGL 2.
 
    If the conversion fails, the WebM is downloaded instead.
 8. **Download:** a temporary `<a download>` blob link, named by `clipFileName` (typed name or
@@ -158,7 +163,15 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
 
 ## WebCodecs facts (verified 2026-12-31)
 - Firefox gives decoded frames as RGB, always converted with the BT.709 formula, and its encoder turns them
-  back with another one: `withTrueColours` does it instead.
+  back with another one. Chrome's hardware H.264 encoder (used up to 4K30 on the test PC) stretches the
+  brightness range of a canvas: dark parts darker, light ones lighter. So neither encoder is given RGB:
+  `trueColours.ts` makes the YUV itself.
+- Firefox mixes up a `VideoFrame` made from planes with a longer `stride` than the width.
+- Firefox's VP9 encoder leaves out the colour description. In "quality" mode it's many times slower than in
+  "realtime" at 4K, and no better at the bitrate used here.
+- Timers are slowed down in a hidden tab, codec events aren't: `encodeFrames` waits for the events.
+- Speed on the owner's PC: 10 s of 1080p60 to 4K takes about 8 s in Firefox and 10 s in Chrome; the start of a
+  4K60 clip (up to 5 s) at most 3 s in Chrome, and up to about 18 s in Firefox.
 - Firefox's encoder gives each frame the time of the next one, and its `avcC` has a byte too many in the SPS;
   the headers inside the data are right.
 - Chrome's decoder crashes the tab when many frames are kept open.
@@ -179,7 +192,8 @@ after the first AMO upload.
   (`dangerouslySetInnerHTML` and `<script>` creation, neither of which we use).
 
 ## Known limits
-- Clips above 1080p that start between keyframes still have hidden frames, which VLC shows in a flash.
+- AV1 clips that start between keyframes still have hidden frames, which VLC shows in a flash, and so do 1440p and
+  4K ones on a PC that's too slow to encode the start in 45 s. YouTube rarely uses AV1 for them.
 - An exact copy above 1080p is VP9 in an MP4 (or AV1), which iPhones and some other devices may not play.
 - Copying holds the clip in memory, up to 1.5 GB of loaded data; above that the clip is recorded.
 - Copying loads another YouTube page, which can show an ad of its own that has to be sat through or skipped.
@@ -193,8 +207,8 @@ after the first AMO upload.
 - Changing the quality by hand during a save stops it.
 - The preview loads a second YouTube page: more data and memory, possibly its own ad, and it may count in
   the watch history (not checked).
-- Upscaling can't add detail, and takes time after the recording, most of all to 4K.
-- Firefox MP4s carry Opus audio (Firefox has no AAC encoder), which older iPhones may not play.
+- Upscaling can't add detail, and takes time, most of all to 4K.
+- Firefox's MP4s of recordings carry Opus audio (Firefox has no AAC encoder), which older iPhones may not play.
 - On Shorts, the Clip button also shows on ad Shorts (not detected yet). If the Shorts player marks
   an ad with `ad-showing`, the panel hides as on watch pages.
 - On Chrome PCs with a failing H.264 encoder, a save loses about 2.5s before restarting in WebM,

@@ -1,5 +1,5 @@
 import type { CopyJob } from "../lib/streamCapture.ts";
-import type { Mp4Video } from "./convertToMp4.ts";
+import type { Mp4Conversion, Mp4Video } from "./convertToMp4.ts";
 
 // Messages between the content script and the background page, which does the MP4 conversion and
 // lossless stream copy (conversion failed in the content script in Firefox; see
@@ -23,9 +23,17 @@ export interface CopyRequest {
   job: CopyJob;
 }
 
+/** A copy in progress. */
+export interface CopyConversion extends Mp4Conversion {
+  /** Resolves once the captured data turns out to have the whole clip; if it doesn't, `result` rejects. */
+  complete: Promise<void>;
+}
+
 export type BackgroundRequest = ConvertRequest | CopyRequest;
 
 export type ConvertResponse =
   | { type: "progress"; progress: number }
+  /** A copy has all the data it needs. */
+  | { type: "complete" }
   | { type: "done"; mp4: ArrayBuffer }
   | { type: "error"; message: string };

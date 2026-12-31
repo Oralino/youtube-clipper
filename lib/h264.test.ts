@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { joinNals, nalType, readAvcC, splitNals, withColourOf, writeAvcC } from "./h264.ts";
+import {
+  avcCodecFor,
+  avcCodecOf,
+  joinNals,
+  nalType,
+  readAvcC,
+  splitNals,
+  withColour,
+  withColourOf,
+  writeAvcC,
+} from "./h264.ts";
 
 const hex = (text: string) => new Uint8Array(text.match(/../g)!.map((byte) => parseInt(byte, 16)));
 const toHex = (bytes: Uint8Array) =>
@@ -69,4 +79,47 @@ describe("withColourOf", () => {
   it("refuses a cut-off header", () => {
     expect(() => withColourOf(chrome.subarray(0, 6), youtube)).toThrow();
   });
+});
+
+describe("withColour", () => {
+  const chrome = readAvcC(CHROME)!.sps;
+  const youtube = readAvcC(YOUTUBE)!.sps;
+  const hd = { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false } as const;
+
+  it("writes what YouTube's own header has for the same colours", () => {
+    const old = { ...hd, primaries: "bt470bg", matrix: "smpte170m" } as const;
+    expect(toHex(withColour(youtube, old))).toBe(toHex(youtube));
+    expect(toHex(withColour(FIREFOX_SPS, old))).toBe(toHex(withColourOf(FIREFOX_SPS, youtube)));
+  });
+
+  it("can be changed back", () => {
+    const changed = withColour(chrome, { ...hd, fullRange: true });
+    expect(toHex(changed)).not.toBe(toHex(withColour(chrome, hd)));
+    expect(toHex(withColourOf(changed, chrome))).toBe(toHex(chrome));
+  });
+
+  it("leaves the header alone when the colours aren't known", () => {
+    expect(withColour(youtube, undefined)).toBe(youtube);
+    expect(withColour(youtube, { ...hd, matrix: undefined })).toBe(youtube);
+  });
+});
+
+describe("avcCodecFor", () => {
+  it("picks the lowest level that fits the size, speed and bitrate", () => {
+    expect(avcCodecFor(1280, 720, 30, 5e6)).toBe("avc1.640028");
+    expect(avcCodecFor(1920, 1080, 60, 12e6)).toBe("avc1.64002a");
+    expect(avcCodecFor(1920, 1080, 30, 30e6)).toBe("avc1.64002a");
+    expect(avcCodecFor(2560, 1440, 30, 10e6)).toBe("avc1.640032");
+    expect(avcCodecFor(2560, 1440, 60, 10e6)).toBe("avc1.640033");
+    expect(avcCodecFor(3840, 2160, 30, 20e6)).toBe("avc1.640033");
+    expect(avcCodecFor(3840, 2160, 60, 20e6)).toBe("avc1.640034");
+  });
+
+  it("doesn't go up a level for a frame rate that's measured a little too high", () => {
+    expect(avcCodecFor(3840, 2160, 30.4, 20e6)).toBe("avc1.640033");
+  });
+});
+
+it("avcCodecOf names the header's profile and level", () => {
+  expect(avcCodecOf(readAvcC(YOUTUBE)!.sps)).toBe("avc1.640028");
 });

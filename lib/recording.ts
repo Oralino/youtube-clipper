@@ -44,6 +44,19 @@ export function videoBitrate(width: number, height: number, fps?: number): numbe
 }
 
 /**
+ * The bitrate for an upscaled clip: half the usual rate for the new size, since enlarging adds pixels but no
+ * detail to spend it on, and never less than for the size it's made from.
+ */
+export function upscaledBitrate(
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+  fps?: number,
+): number {
+  const large = videoBitrate(to.width, to.height, fps);
+  return Math.max(videoBitrate(from.width, from.height, fps), Math.round(large / 2));
+}
+
+/**
  * The bitrate for a WebM recording that convertToMp4 encodes again: twice the MP4's, so encoding twice
  * loses little. It's enough for 1080p60 even when a smaller size is playing, because "Auto" quality
  * can go up mid-clip and a recorder's bitrate can't. Long clips get less, to limit memory use.

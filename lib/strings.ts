@@ -41,6 +41,7 @@ export const STRINGS = {
     button: "Save video",
     stop: "Stop saving",
     progress: (elapsed: string, length: string) => `Saving ${elapsed} / ${length}`,
+    finishing: "Finishing the clip…",
     waitingForAd: "Waiting for an ad to end…",
     waitingForAdNote:
       "YouTube shows an ad first. You can skip it in the preview when YouTube allows it.",
@@ -52,6 +53,8 @@ export const STRINGS = {
     timeNoteCopy: "Saves YouTube's own quality, usually in a few seconds.",
     timeNoteCopyNonAvc:
       "Saves YouTube's own quality, usually in a few seconds. Some phones can't play this quality.",
+    timeNoteCopyUpscale:
+      "Upscales YouTube's own quality. Long clips take a while, most of all to 4K.",
     timeNote: (length: string) => `Saving records the clip as it plays, so it takes ${length}.`,
     timeNoteUpscale: (length: string) =>
       `Saving records the clip as it plays, so it takes ${length}, plus time to upscale.`,

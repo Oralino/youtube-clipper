@@ -47,19 +47,19 @@ const REPLY_MS = 5000;
 const QUICK_REPLY_MS = 1000;
 
 /**
- * Loads start→end of a video in a player of its own and gives the data YouTube sent to `join` (copyToMp4),
- * whose file it returns. Used by useClipRecorder before it tries recording. The player jumps ahead as soon
+ * Loads start→end of a video in a player of its own and gives the data YouTube sent to `join`, which rejects
+ * when that isn't the whole clip yet; returns what `join` does, with the player gone by then. Used by useClipRecorder before it tries recording. The player jumps ahead as soon
  * as a stretch is loaded, so this is much faster than playing. An ad is waited out, and seen in `slot` so
  * the user can skip it. Rejects if YouTube doesn't load the video. When `signal` stops it, the result no
  * longer matters.
  */
-export async function copyStream(
+export async function copyStream<Result>(
   { videoId, start, end, duration, quality, codec, size }: StreamRequest,
   slot: HTMLElement | null,
-  join: (job: CopyJob) => Promise<Blob>,
+  join: (job: CopyJob) => Promise<Result>,
   { onProgress, onAd }: { onProgress: (seconds: number) => void; onAd: () => void },
   signal: AbortSignal,
-): Promise<Blob | null> {
+): Promise<Result | null> {
   const isStopped = () => signal.aborted;
   const frame = createFrame(videoId, start, codec, slot !== null);
   // YouTube's page focuses its player, which would take the keyboard from the panel.

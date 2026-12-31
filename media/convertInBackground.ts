@@ -25,6 +25,7 @@ export function convertInBackground(
   const result = new Promise<Blob>((resolve, reject) => {
     port.onMessage.addListener((response: ConvertResponse) => {
       if (response.type === "progress") return onProgress(response.progress);
+      if (response.type === "complete") return;
       settled = true;
       clearInterval(keepAlive);
       port.disconnect();

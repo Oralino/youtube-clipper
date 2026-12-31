@@ -12,7 +12,7 @@ export interface CapturedTrack {
   runs: Blob[];
 }
 
-/** A clip to put together without encoding, for media/copyToMp4.ts. Times are the video's own. */
+/** A clip to put together from what was captured, for media/copyToMp4.ts. Times are the video's own. */
 export interface CopyJob {
   tracks: CapturedTrack[];
   start: number;
@@ -24,4 +24,6 @@ export interface CopyJob {
   endGap: number;
   /** The size of the chosen quality: with several captured, only this one is used. */
   size: { width: number; height: number };
+  /** The size to enlarge the picture to, when "Upscale" is on. */
+  upscale?: { width: number; height: number };
 }

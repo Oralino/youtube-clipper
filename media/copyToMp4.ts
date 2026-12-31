@@ -20,7 +20,8 @@ import {
   type StreamGroup,
 } from "../lib/streamPieces.ts";
 import { cleanStart } from "./cleanStart.ts";
-import type { Mp4Conversion } from "./convertToMp4.ts";
+import type { CopyConversion } from "./conversionMessages.ts";
+import { upscaleClip } from "./upscaleClip.ts";
 
 const EPS = 1e-4;
 const MAX_GAP_S = 0.05;
@@ -247,11 +248,15 @@ async function readAudioGroup(
 }
 
 /**
- * Remuxes captured YouTube stream pieces into an exact `start`→`end` MP4 without re-encoding.
+ * Puts captured YouTube stream pieces into an exact `start`→`end` MP4, without encoding more than the start
+ * (cleanStart), or upscaled when `job.upscale` is set (upscaleClip; the sound is copied then too).
  * Used directly in Chrome and from `entrypoints/background.ts` (via `copyInBackground`) in Firefox.
  * Throws on any gap, duplicate/overlap, missing size, or non-AAC audio so the caller records instead.
  */
-export function copyToMp4(job: CopyJob): Mp4Conversion {
+export function copyToMp4(
+  job: CopyJob,
+  onProgress: (progress: number) => void = () => {},
+): CopyConversion {
   let cancelled = false;
   const activeInputs = new Set<Input>();
   let activeOutput: Output | null = null;
@@ -265,6 +270,9 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
   const unregisterInput = (input: Input) => {
     activeInputs.delete(input);
   };
+
+  let setComplete = () => {};
+  const complete = new Promise<void>((resolve) => (setComplete = resolve));
 
   const result = (async () => {
     checkCancelled();
@@ -359,6 +367,34 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
     if (!audio) throw new Error(audioReason);
 
     checkCancelled();
+    setComplete();
+    if (job.upscale) {
+      const clip = { start: job.start, end: job.end, size: job.upscale };
+      const large = await upscaleClip(
+        video.packets,
+        video.config,
+        clip,
+        checkCancelled,
+        onProgress,
+      );
+      video = { ...video, codec: "avc", ...large };
+    } else if (video.codec !== "av1") {
+      // A start between keyframes gets a keyframe of its own there. AV1, and the others when that fails,
+      // keep the frames since the last one, hidden.
+      try {
+        const { codec, packets, config } = video;
+        const clean = await cleanStart(codec, packets, config, job.start, checkCancelled);
+        if (clean) video = { ...video, ...clean };
+      } catch (error) {
+        checkCancelled();
+        console.warn(
+          "[Clipper for YouTube] Couldn't encode the clip's start; it has hidden frames:",
+          error,
+        );
+      }
+    }
+    checkCancelled();
+
     const target = new BufferTarget();
     const output = new Output({
       format: new Mp4OutputFormat({ fastStart: "in-memory" }),
@@ -373,20 +409,6 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
     await output.start();
     checkCancelled();
 
-    // A start between keyframes: H.264 gets a keyframe of its own there. VP9 and AV1, and H.264 when that
-    // fails, keep the frames since the last one, hidden.
-    if (video.codec === "avc") {
-      try {
-        const clean = await cleanStart(video.packets, video.config, job.start, checkCancelled);
-        if (clean) video = { ...video, ...clean };
-      } catch (error) {
-        checkCancelled();
-        console.warn(
-          "[Clipper for YouTube] Couldn't encode the clip's start; it has hidden frames:",
-          error,
-        );
-      }
-    }
     const { packets: videoPackets, config: videoConfig } = video;
 
     // Frames before `start` exist only so the decoder can reconstruct frames at `start`: squeeze
@@ -453,6 +475,7 @@ export function copyToMp4(job: CopyJob): Mp4Conversion {
 
   return {
     result,
+    complete,
     cancel: () => {
       cancelled = true;
       for (const input of activeInputs) input.dispose();

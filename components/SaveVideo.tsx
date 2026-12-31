@@ -57,7 +57,9 @@ export default function SaveVideo({
         ? {
             text: status.ad
               ? STRINGS.save.waitingForAd
-              : STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
+              : status.finishing
+                ? STRINGS.save.finishing
+                : STRINGS.save.progress(formatTime(status.elapsed), formatTime(status.total)),
             fraction: status.elapsed / status.total,
           }
         : status.state === "converting"
@@ -86,9 +88,11 @@ export default function SaveVideo({
             : STRINGS.save.savingNoteMain;
   const idleNote =
     copyCodec !== null
-      ? copyCodec === "avc1"
-        ? STRINGS.save.timeNoteCopy
-        : STRINGS.save.timeNoteCopyNonAvc
+      ? upscale !== null
+        ? STRINGS.save.timeNoteCopyUpscale
+        : copyCodec === "avc1"
+          ? STRINGS.save.timeNoteCopy
+          : STRINGS.save.timeNoteCopyNonAvc
       : length === null
         ? STRINGS.save.timeNoteNoRange
         : (upscale === null ? STRINGS.save.timeNote : STRINGS.save.timeNoteUpscale)(

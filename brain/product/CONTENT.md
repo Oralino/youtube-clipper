@@ -53,6 +53,7 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Button while saving | Stop saving |
 | Progress line | Saving {elapsed} / {length} |
 | Progress line while the player switches quality | Getting the video ready… |
+| Progress line of a copy once everything is loaded, while its start is encoded | Finishing the clip… |
 | Progress line while YouTube shows an ad before a copy | Waiting for an ad to end… |
 | Note / announcement then | YouTube shows an ad first. You can skip it in the preview when YouTube allows it. / Waiting for an ad to end. You can skip it in the preview. |
 | Saving note (copying) | You can keep watching. Closing this panel or changing video stops saving. |
@@ -62,9 +63,10 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Save-time note (copyable, non-avc1 codec) | Saves YouTube's own quality, usually in a few seconds. Some phones can't play this quality. |
 | Save-time note (recording, valid range) | Saving records the clip as it plays, so it takes {length}. |
 | Save-time note (recording, no valid range yet) | Saving takes as long as the clip. |
-| Save-time note with Upscale on | Saving records the clip as it plays, so it takes {length}, plus time to upscale. |
+| Save-time note with Upscale on (copyable) | Upscales YouTube's own quality. Long clips take a while, most of all to 4K. |
+| Save-time note with Upscale on (recording, valid range) | Saving records the clip as it plays, so it takes {length}, plus time to upscale. |
 | Converting line (Firefox, after recording) | Converting to MP4 {percent}% |
-| Upscaling line (replaces the converting line) | Upscaling to {size} {percent}% |
+| Upscaling line (after copying or recording; replaces the converting line) | Upscaling to {size} {percent}% |
 | Upscaling note / announcement | Upscaling the clip. Closing this panel stops it. / Upscaling the clip |
 | Converting note | Converting to MP4. Closing this panel stops it. |
 | Saved (button label, 2s) | Saved |

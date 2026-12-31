@@ -5,6 +5,7 @@ import {
   FrameRateMeter,
   intermediateBitrate,
   pickRecordingType,
+  upscaledBitrate,
   videoBitrate,
   videoTitleFrom,
 } from "./recording.ts";
@@ -57,6 +58,19 @@ describe("videoBitrate", () => {
   it("uses the minimum when the size is unknown", () => {
     expect(videoBitrate(0, 0, 30)).toBe(2_500_000);
     expect(videoBitrate(NaN, 1080, 30)).toBe(2_500_000);
+  });
+});
+
+describe("upscaledBitrate", () => {
+  const hd = { width: 1920, height: 1080 };
+  it("is half the usual rate for the new size", () => {
+    const uhd = { width: 3840, height: 2160 };
+    expect(upscaledBitrate(hd, uhd, 30)).toBe(Math.round(videoBitrate(3840, 2160, 30) / 2));
+  });
+
+  it("is never less than for the size it's made from", () => {
+    const slightlyLarger = { width: 2560, height: 1440 };
+    expect(upscaledBitrate(hd, slightlyLarger, 60)).toBe(videoBitrate(1920, 1080, 60));
   });
 });
 

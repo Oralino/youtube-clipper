@@ -154,3 +154,48 @@ export function withColourOf(sps: Uint8Array, source: Uint8Array): Bytes {
   const { before, after } = aroundColour(sps);
   return fromBits(sps[0]!, `${before}${aroundColour(source).colour}${after}1`);
 }
+
+// The numbers H.264 has for WebCodecs' names.
+const PRIMARIES: Record<string, number> = { bt709: 1, bt470bg: 5, smpte170m: 6 };
+const TRANSFERS: Record<string, number> = { bt709: 1, smpte170m: 6, "iec61966-2-1": 13 };
+const MATRICES: Record<string, number> = { bt709: 1, bt470bg: 5, smpte170m: 6 };
+
+/** Gives `sps` this colour description, for upscaleClip. Without a known one it stays as it is. */
+export function withColour(sps: Uint8Array, colour: VideoColorSpaceInit | undefined): Uint8Array {
+  const numbers = [
+    PRIMARIES[colour?.primaries ?? ""],
+    TRANSFERS[colour?.transfer ?? ""],
+    MATRICES[colour?.matrix ?? ""],
+  ];
+  if (numbers.includes(undefined)) return sps;
+  const { before, after } = aroundColour(sps);
+  const bits = numbers.map((number) => number!.toString(2).padStart(8, "0")).join("");
+  // "Unspecified" kind of video (5), its range, and that the three numbers follow.
+  return fromBits(sps[0]!, `${before}1101${colour?.fullRange ? 1 : 0}1${bits}${after}1`);
+}
+
+// Level × 10, and the most it allows in High profile: 16x16 blocks per picture and per second, and bits/s.
+const LEVELS = [
+  [40, 8192, 245_760, 25_000_000],
+  [42, 8704, 522_240, 62_500_000],
+  [50, 22_080, 589_824, 168_750_000],
+  [51, 36_864, 983_040, 300_000_000],
+  [52, 36_864, 2_073_600, 300_000_000],
+] as const;
+
+/** The name of High profile at the lowest level (from 4) that fits, for a VideoEncoderConfig. */
+export function avcCodecFor(width: number, height: number, fps: number, bitrate: number): string {
+  const blocks = Math.ceil(width / 16) * Math.ceil(height / 16);
+  // A frame rate measured over a short clip can come out a little too high.
+  const perSecond = blocks * fps * 0.98;
+  const level =
+    LEVELS.find(
+      ([, size, speed, bits]) => blocks <= size && perSecond <= speed && bitrate <= bits,
+    )?.[0] ?? 52;
+  return `avc1.6400${level.toString(16)}`;
+}
+
+/** The codec name that belongs to `sps`. */
+export function avcCodecOf(sps: Uint8Array): string {
+  return `avc1.${[...sps.subarray(1, 4)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}

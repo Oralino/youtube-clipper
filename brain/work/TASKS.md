@@ -11,8 +11,7 @@ Development tracker. Owner-only items are marked **(owner)**. Detailed history i
 - [ ] **(owner)** New README screenshot: the old one shows the previous panel
 
 ## Next
-- [ ] Upscale from the copied clip instead of a real-time recording (owner, 2026-12-31)
-- [ ] A clean start for 1440p and 4K clips, as up to 1080p, so VLC shows no hidden frames (owner, 2026-12-31)
+None planned.
 
 ## Launch (1.0.0 submitted to addons.mozilla.org, waiting for review)
 - [ ] **(owner)** Add the addons.mozilla.org link to `README.md` once the listing is live
@@ -25,6 +24,13 @@ Development tracker. Owner-only items are marked **(owner)**. Detailed history i
 None open.
 
 ## Done (milestones)
+- [x] Upscaling starts from the copied clip instead of a real-time recording, with the sound copied (owner
+      request, 2026-12-31). Checked on YouTube in both browsers: 15 s of 1080p to 4K took 6 to 9 s in Chrome and
+      18 to 21 s in Firefox, with exact length and colours. Not released yet
+- [x] A clean start for 1440p and 4K clips, as up to 1080p (owner request, 2026-12-31): no late frames in VLC, 6
+      before; everything after the start is still identical to YouTube's data. Not released yet
+- [x] Upscaled clips had too much contrast in Chrome (up to 30 fps) and a slight tint in Firefox; found while
+      testing the above (2026-12-31). Recordings too. Not released yet
 - [x] Clips glitched at the start in VLC (reported by the owner, 2026-12-31): copies carried up to 5 seconds of
       hidden frames. Now the clip starts with a keyframe of its own (up to 1080p). Not released yet
 - [x] Exact copies fell back to recording when YouTube showed an ad, at the end of a video, on slow connections
