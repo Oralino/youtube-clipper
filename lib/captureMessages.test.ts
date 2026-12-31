@@ -37,7 +37,8 @@ describe("captureAllows", () => {
     ]);
   });
 
-  it("leaves out HDR VP9", () => {
+  it("leaves out HDR", () => {
+    expect(captureAllows("av01", 'video/mp4; codecs="av01.0.13M.10.0.110.09.16.09.0"')).toBe(false);
     expect(captureAllows("vp9", 'video/webm; codecs="vp9.2"')).toBe(false);
     expect(captureAllows("vp9", 'video/webm; codecs="vp9"')).toBe(true);
   });

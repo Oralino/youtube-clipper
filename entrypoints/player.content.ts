@@ -6,6 +6,7 @@ import {
   type PlayerReply,
   type PlayerRequest,
 } from "../lib/playerMessages.ts";
+import { copyCodec } from "../lib/quality.ts";
 
 /** Changes the quality without starting a paused video: YouTube resumes what it thinks was playing. */
 function setQuality(player: Player, quality: string) {
@@ -31,6 +32,9 @@ type Player = HTMLElement & {
   getAvailableQualityData?: () => { quality: string; qualityLabel: string; isPlayable?: boolean }[];
   getPlaybackQuality?: () => string;
   getPreferredQuality?: () => string;
+  getPlayerResponse?: () => {
+    streamingData?: { adaptiveFormats?: { quality?: string; mimeType?: string }[] };
+  };
   setPlaybackQualityRange?: (min: string, max: string) => void;
   pauseVideo?: () => void;
 };
@@ -63,9 +67,20 @@ export default defineContentScript({
       const data = player?.getAvailableQualityData?.() ?? [];
       const current = player?.getPlaybackQuality?.();
       if (!current || !player?.setPlaybackQualityRange || data.length === 0) return null;
+      let formats: { quality?: string; mimeType?: string }[] = [];
+      try {
+        const adaptive = player.getPlayerResponse?.()?.streamingData?.adaptiveFormats;
+        if (Array.isArray(adaptive)) formats = adaptive;
+      } catch {
+        // Undocumented method: missing or throwing only leaves codecs unknown.
+      }
       const options = data
         .filter((entry) => entry.isPlayable !== false && entry.qualityLabel)
-        .map((entry) => ({ quality: entry.quality, label: entry.qualityLabel }));
+        .map((entry) => ({
+          quality: entry.quality,
+          label: entry.qualityLabel,
+          codec: copyCodec(formats, entry.quality),
+        }));
       return { options, current };
     };
 

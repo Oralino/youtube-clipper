@@ -37,6 +37,8 @@ export function captureAllows(codec: CopyCodec, type: string): boolean {
     const name = entry.trim();
     if (/^(mp4a\.40|mp4a$)/.test(name)) return true;
     if (codec === "vp9") return /^(vp9(\.0)?$|vp09\.00)/.test(name);
+    // The fourth field of AV1 is its bit depth; more than 8 is HDR.
+    if (codec === "av01") return /^av01(\.\d+\.\w+(\.08|$)|$)/.test(name);
     return name.startsWith(codec);
   });
 }

@@ -9,7 +9,7 @@ import {
   videoBitrate,
   videoTitleFrom,
 } from "../lib/recording.ts";
-import { fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
+import { codecOf, fpsOf, labelOf, linesOf, upscaledSize } from "../lib/quality.ts";
 import { getVideoPage } from "../lib/videoId.ts";
 import { adShowing } from "../media/ad.ts";
 import { convertInBackground } from "../media/convertInBackground.ts";
@@ -242,7 +242,7 @@ export default function useClipRecorder(
     const { start, end } = request;
     const info = readQuality(mainVideo);
     const quality = request.quality ?? info?.current;
-    const codec = info?.options.find((option) => option.quality === quality)?.codec;
+    const codec = codecOf(info, quality ?? null);
     const videoId = getVideoPage(location.href)?.id;
     // Upscaling changes the picture, and a live stream has no fixed times to copy between.
     if (request.upscale !== null || !Number.isFinite(mainVideo.duration)) return false;

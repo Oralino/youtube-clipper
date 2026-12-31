@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { checkClipForm, type FieldError } from "../lib/clipForm.ts";
-import { labelOf, linesOf, upscaleTargets } from "../lib/quality.ts";
+import { codecOf, labelOf, linesOf, upscaleTargets } from "../lib/quality.ts";
 import { defaultClipName, MAX_NAME_LENGTH, videoTitleFrom } from "../lib/recording.ts";
 import { STRINGS } from "../lib/strings.ts";
 import { formatTime } from "../lib/time.ts";
@@ -72,10 +72,14 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   const videoTitle = videoTitleFrom(document.title);
   const automaticName = range ? defaultClipName(videoTitle, range.start, range.end) : videoTitle;
   const currentLabel = labelOf(qualityInfo, qualityInfo?.current ?? null);
+  const savedQuality = quality ?? qualityInfo?.current ?? null;
   const savedLines = linesOf(quality === null ? currentLabel : labelOf(qualityInfo, quality));
   const upscaleOptions = upscaleTargets(savedLines);
   // The player's quality can rise above the chosen size; then there's nothing left to upscale.
   const upscaleTo = upscale !== null && upscaleOptions.includes(upscale) ? upscale : null;
+  // Copying skips re-encoding, so it applies only without upscaling and on finite-duration videos.
+  const copyCodec =
+    upscaleTo === null && Number.isFinite(duration) ? codecOf(qualityInfo, savedQuality) : null;
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>(".trim-start")?.focus({ focusVisible: false });
@@ -199,8 +203,13 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
   }
 
   function handleSaveEvent(event: SaveEvent) {
-    if (event.type === "started") announce(STRINGS.save.announceStart(formatTime(event.total)));
-    else if (event.type === "progress") {
+    if (event.type === "started") {
+      announce(
+        event.copying
+          ? STRINGS.save.announceStartCopy
+          : STRINGS.save.announceStart(formatTime(event.total)),
+      );
+    } else if (event.type === "progress") {
       announce(STRINGS.save.announceProgress(formatTime(event.elapsed), formatTime(event.total)));
     } else if (event.type === "converting") {
       announce(
@@ -250,7 +259,11 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
           videoId={videoId}
           mainVideo={video}
           range={clip}
-          saving={saving && saver.status.state !== "converting"}
+          saving={
+            saving &&
+            saver.status.state !== "converting" &&
+            !(saver.status.state === "saving" && saver.status.copying)
+          }
           ownVideo={ownVideo}
           scrubTo={scrubTo}
           onTime={(time) => {
@@ -359,6 +372,7 @@ export default function ClipPanel({ video, videoId, onClose }: ClipPanelProps) {
               available={range !== null}
               length={range ? range.end - range.start : null}
               upscale={upscaleTo}
+              copyCodec={copyCodec}
               ownPlayer={ownPlayer}
               onSave={startSaving}
               onStop={saver.stop}

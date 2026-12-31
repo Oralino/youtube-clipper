@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fpsOf, labelOf, linesOf, upscaledSize, upscaleTargets } from "./quality.ts";
+import {
+  codecOf,
+  copyCodec,
+  fpsOf,
+  labelOf,
+  linesOf,
+  upscaledSize,
+  upscaleTargets,
+} from "./quality.ts";
 
 describe("quality labels", () => {
   it("reads lines and frame rate", () => {
@@ -9,11 +17,108 @@ describe("quality labels", () => {
     expect([linesOf("1080p Premium"), fpsOf("1080p Premium")]).toEqual([1080, 30]);
     expect([linesOf(null), fpsOf(null), linesOf("Auto")]).toEqual([null, undefined, null]);
   });
-  it("finds a label", () => {
-    const info = { options: [{ quality: "hd720", label: "720p" }], current: "hd720" };
+  it("finds a label and codec", () => {
+    const info = {
+      options: [
+        { quality: "hd720", label: "720p", codec: "avc1" as const },
+        { quality: "hd2160", label: "2160p", codec: null },
+      ],
+      current: "hd720",
+    };
     expect(labelOf(info, "hd720")).toBe("720p");
     expect(labelOf(info, "tiny")).toBeNull();
     expect(labelOf(null, "hd720")).toBeNull();
+    expect(codecOf(info, "hd720")).toBe("avc1");
+    expect(codecOf(info, "hd2160")).toBeNull();
+    expect(codecOf(info, "tiny")).toBeNull();
+    expect(codecOf(null, "hd720")).toBeNull();
+  });
+});
+
+describe("copyCodec", () => {
+  it("recognises SDR avc1, av01 and vp9 formats", () => {
+    expect(
+      copyCodec([{ quality: "hd1080", mimeType: 'video/mp4; codecs="avc1.64002A"' }], "hd1080"),
+    ).toBe("avc1");
+    expect(
+      copyCodec([{ quality: "hd2160", mimeType: 'video/mp4; codecs="av01.0.13M.08"' }], "hd2160"),
+    ).toBe("av01");
+    expect(copyCodec([{ quality: "hd1440", mimeType: 'video/webm; codecs="vp9"' }], "hd1440")).toBe(
+      "vp9",
+    );
+    expect(
+      copyCodec(
+        [{ quality: "hd2160", mimeType: 'video/webm; codecs="vp09.00.51.08.01.01.01.01.00"' }],
+        "hd2160",
+      ),
+    ).toBe("vp9");
+  });
+
+  it("picks the best codec in order avc1, av01, vp9", () => {
+    const all = [
+      { quality: "hd1080", mimeType: 'video/webm; codecs="vp9"' },
+      { quality: "hd1080", mimeType: 'video/mp4; codecs="av01.0.13M.08"' },
+      { quality: "hd1080", mimeType: 'video/mp4; codecs="avc1.64002A"' },
+    ];
+    expect(copyCodec(all, "hd1080")).toBe("avc1");
+
+    const noAvc = [
+      { quality: "hd2160", mimeType: 'video/webm; codecs="vp09.00.51.08.01.01.01.01.00"' },
+      { quality: "hd2160", mimeType: 'video/mp4; codecs="av01.0.13M.08"' },
+    ];
+    expect(copyCodec(noAvc, "hd2160")).toBe("av01");
+  });
+
+  it("ignores HDR formats", () => {
+    expect(
+      copyCodec(
+        [
+          { quality: "hd2160", mimeType: 'video/webm; codecs="vp9.2"' },
+          { quality: "hd2160", mimeType: 'video/webm; codecs="vp09.02.51.10.01.09.16.09.00"' },
+          {
+            quality: "hd2160",
+            mimeType: 'video/mp4; codecs="av01.0.13M.10.0.110.09.16.09.0"',
+          },
+          {
+            quality: "hd2160",
+            mimeType: 'video/mp4; codecs="av01.0.13M.12.0.110.09.16.09.0"',
+          },
+        ],
+        "hd2160",
+      ),
+    ).toBeNull();
+
+    // Falls back to an SDR stream when a higher-priority codec is HDR only.
+    expect(
+      copyCodec(
+        [
+          {
+            quality: "hd2160",
+            mimeType: 'video/mp4; codecs="av01.0.13M.10.0.110.09.16.09.0"',
+          },
+          { quality: "hd2160", mimeType: 'video/webm; codecs="vp09.00.51.08.01.01.01.01.00"' },
+        ],
+        "hd2160",
+      ),
+    ).toBe("vp9");
+  });
+
+  it("ignores audio, other qualities, unknown codecs and missing fields", () => {
+    expect(
+      copyCodec(
+        [
+          { quality: "hd1080", mimeType: 'audio/mp4; codecs="mp4a.40.2"' },
+          { quality: "hd1080", mimeType: 'audio/webm; codecs="opus"' },
+          { quality: "hd1080", mimeType: 'audio/mp4; codecs="avc1.64002A"' },
+          { quality: "hd720", mimeType: 'video/mp4; codecs="avc1.64001F"' },
+          { quality: "hd1080", mimeType: 'video/webm; codecs="vp8"' },
+          { quality: "hd1080", mimeType: "video/mp4" },
+          { quality: "hd1080" },
+          { mimeType: 'video/mp4; codecs="avc1.64002A"' },
+        ],
+        "hd1080",
+      ),
+    ).toBeNull();
   });
 });
 

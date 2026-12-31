@@ -39,7 +39,12 @@ export const STRINGS = {
     stop: "Stop saving",
     progress: (elapsed: string, length: string) => `Saving ${elapsed} / ${length}`,
     savingNote: "You can keep watching. Closing this panel or changing video stops saving.",
+    savingNoteRecord:
+      "Recording the clip as it plays. Closing this panel or changing video stops it.",
     savingNoteMain: "Let it play to the end. Pausing, skipping or closing this panel stops saving.",
+    timeNoteCopy: "Saves an exact copy, usually in a few seconds.",
+    timeNoteCopyNonAvc:
+      "Saves an exact copy, usually in a few seconds. Some phones can't play this quality.",
     timeNote: (length: string) => `Saving records the clip as it plays, so it takes ${length}.`,
     timeNoteUpscale: (length: string) =>
       `Saving records the clip as it plays, so it takes ${length}, plus time to upscale.`,
@@ -50,6 +55,7 @@ export const STRINGS = {
     upscaling: (lines: number, percent: number) => `Upscaling to ${lines}p ${percent}%`,
     upscalingNote: "Upscaling the clip. Closing this panel stops it.",
     saved: "Saved",
+    announceStartCopy: "Saving video.",
     announceStart: (length: string) => `Saving video. This takes ${length}.`,
     announceProgress: (elapsed: string, length: string) => `Saving ${elapsed} of ${length}`,
     announceConverting: "Converting to MP4",

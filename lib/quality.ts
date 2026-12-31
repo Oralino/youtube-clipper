@@ -1,7 +1,11 @@
+import type { CopyCodec } from "./streamCapture.ts";
+
 /** One entry of YouTube's quality menu: its internal name ("hd1080") and what users see ("1080p60"). */
 export interface QualityOption {
   quality: string;
   label: string;
+  /** Best SDR video codec YouTube offers for this quality, or null if unknown or unsupported. */
+  codec: CopyCodec | null;
 }
 
 export interface QualityInfo {
@@ -11,8 +15,64 @@ export interface QualityInfo {
   current: string;
 }
 
+const CODEC_RANK: Record<CopyCodec, number> = { avc1: 0, av01: 1, vp9: 2 };
+
+/**
+ * Extracts a copyable SDR video codec from a format MIME type; used by `copyCodec`.
+ * Ignores audio formats and HDR profiles (VP9 profile 2, non-8-bit AV1) that can't be copied cleanly.
+ */
+function parseCopyCodec(mimeType: string): CopyCodec | null {
+  const trimmed = mimeType.trim();
+  if (!/^video\//i.test(trimmed)) return null;
+  const match = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(trimmed);
+  const raw = match?.[1] ?? match?.[2] ?? match?.[3];
+  if (!raw) return null;
+  for (const part of raw.split(",")) {
+    const codec = part.trim().toLowerCase();
+    if (codec === "avc1" || codec.startsWith("avc1.")) return "avc1";
+    if (codec.startsWith("av01.")) {
+      // av01.<profile>.<level><tier>.<bitDepth>...: only 8-bit SDR counts.
+      if (codec.split(".")[3] === "08") return "av01";
+      continue;
+    }
+    if (codec === "vp9" || codec === "vp9.0") return "vp9";
+    if (codec.startsWith("vp09.")) {
+      // vp09.<profile>.<level>.<bitDepth>...: profile 00 (8-bit SDR) only; 02 is HDR.
+      const fields = codec.split(".");
+      if (fields[1] === "00" && (!fields[3] || fields[3] === "08")) return "vp9";
+    }
+  }
+  return null;
+}
+
+/**
+ * Picks the best copyable SDR video codec YouTube offers for `quality` (avc1 > av01 > vp9).
+ * Called by `entrypoints/player.content.ts` on `adaptiveFormats`; returns null when none match.
+ */
+export function copyCodec(
+  formats: { quality?: string; mimeType?: string }[],
+  quality: string,
+): CopyCodec | null {
+  let best: CopyCodec | null = null;
+  for (const format of formats) {
+    if (!format || format.quality !== quality || typeof format.mimeType !== "string") continue;
+    const found = parseCopyCodec(format.mimeType);
+    if (!found) continue;
+    if (best === null || CODEC_RANK[found] < CODEC_RANK[best]) {
+      best = found;
+      if (best === "avc1") return best;
+    }
+  }
+  return best;
+}
+
 export function labelOf(info: QualityInfo | null, quality: string | null): string | null {
   return info?.options.find((option) => option.quality === quality)?.label ?? null;
+}
+
+/** The copyable codec for `quality` in `info`, or null if unknown or not copyable. */
+export function codecOf(info: QualityInfo | null, quality: string | null): CopyCodec | null {
+  return info?.options.find((option) => option.quality === quality)?.codec ?? null;
 }
 
 /** The "1080" of "1080p60", or null. For Shorts it's the width, as in YouTube's menu. */

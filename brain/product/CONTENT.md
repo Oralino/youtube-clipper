@@ -52,17 +52,21 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Button while saving | Stop saving |
 | Progress line | Saving {elapsed} / {length} |
 | Progress line while the player switches quality | Getting the video ready… |
-| Saving note | You can keep watching. Closing this panel or changing video stops saving. |
+| Saving note (copying) | You can keep watching. Closing this panel or changing video stops saving. |
+| Saving note (recording in the panel's own player) | Recording the clip as it plays. Closing this panel or changing video stops it. |
 | Saving note when the page's own video is recorded (the panel's player didn't load) | Let it play to the end. Pausing, skipping or closing this panel stops saving. |
-| Save-time note (first line of the idle note, valid range) | Saving records the clip as it plays, so it takes {length}. |
-| Save-time note (no valid range yet) | Saving takes as long as the clip. |
+| Save-time note (copyable, H.264 / avc1) | Saves an exact copy, usually in a few seconds. |
+| Save-time note (copyable, non-avc1 codec) | Saves an exact copy, usually in a few seconds. Some phones can't play this quality. |
+| Save-time note (recording, valid range) | Saving records the clip as it plays, so it takes {length}. |
+| Save-time note (recording, no valid range yet) | Saving takes as long as the clip. |
 | Save-time note with Upscale on | Saving records the clip as it plays, so it takes {length}, plus time to upscale. |
 | Converting line (Firefox, after recording) | Converting to MP4 {percent}% |
 | Upscaling line (replaces the converting line) | Upscaling to {size} {percent}% |
 | Upscaling note / announcement | Upscaling the clip. Closing this panel stops it. / Upscaling the clip |
 | Converting note | Converting to MP4. Closing this panel stops it. |
 | Saved (button label, 2s) | Saved |
-| Announcement: start | Saving video. This takes {length}. |
+| Announcement: start (copying) | Saving video. |
+| Announcement: start (recording) | Saving video. This takes {length}. |
 | Announcement: progress (every 30s on long clips) | Saving {elapsed} of {length} |
 | Announcement: converting | Converting to MP4 |
 | Announcement: saved | Video saved |
