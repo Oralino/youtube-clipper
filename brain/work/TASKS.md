@@ -26,7 +26,7 @@ None open.
 ## Done (milestones)
 - [x] Exact copies fell back to recording when YouTube showed an ad, at the end of a video, on slow connections
       with 4K, and when YouTube reloaded the player; all copy now (owner request, 2026-12-30; last batch on
-      YouTube: 14 of 14, 8 with ads). Not released yet
+      YouTube: 14 of 14, 6 with ads). Not released yet
 - [x] Recordings could wait forever and the preview stopped looping after YouTube reloaded the preview's page,
       seen in a covered Firefox window; found while testing exact copies, also in the earlier 1.1.2 build
       (2026-12-30). Not released yet
