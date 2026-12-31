@@ -52,14 +52,15 @@ export type SaveStatus =
   | { state: "idle" }
   /** Waiting for the player to have the quality that will be saved. */
   | { state: "preparing" }
-  | { state: "saving"; elapsed: number; total: number }
+  /** `copying`: YouTube's own data is being copied, faster than playing; otherwise the clip is recorded. */
+  | { state: "saving"; elapsed: number; total: number; copying: boolean }
   | { state: "converting"; progress: number }
   | { state: "saved" }
   | { state: "failed"; reason: SaveFailure };
 
 /** Moments worth announcing to screen readers; the caller words them. */
 export type SaveEvent =
-  | { type: "started"; total: number }
+  | { type: "started"; total: number; copying: boolean }
   | { type: "progress"; elapsed: number; total: number }
   | { type: "converting" }
   | { type: "saved" }
@@ -469,9 +470,9 @@ export default function useClipRecorder(
     finish.current = endSave;
 
     video.loop = false;
-    setStatus({ state: "saving", elapsed: 0, total });
+    setStatus({ state: "saving", elapsed: 0, total, copying: false });
     // A WebM retry continues the same save, so it isn't announced again.
-    if (!avoidMp4) emit.current({ type: "started", total });
+    if (!avoidMp4) emit.current({ type: "started", total, copying: false });
     video.pause();
     const arrived = await seekPaused(video, start, isCurrent);
     if (!isCurrent()) return;
@@ -524,7 +525,7 @@ export default function useClipRecorder(
         lastQuarter = quarter;
         const fps = currentFps();
         if (fps) needBitrate(fps);
-        setStatus({ state: "saving", elapsed, total });
+        setStatus({ state: "saving", elapsed, total, copying: false });
         const second = Math.floor(elapsed);
         if (second > lastSecond) {
           lastSecond = second;

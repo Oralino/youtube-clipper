@@ -1,0 +1,22 @@
+/** The video formats a clip can be copied in, best supported first. */
+export type CopyCodec = "avc1" | "av01" | "vp9";
+
+/** What one of the player's buffers was given, from entrypoints/capture.content.ts. */
+export interface CapturedTrack {
+  /** Its MIME type, like `video/mp4; codecs="avc1.64002A"`. */
+  type: string;
+  /**
+   * The bytes in the order they were added: MP4 fragments, or WebM for VP9. A new run starts where the
+   * player aborted, so the last piece of a run can be cut short.
+   */
+  runs: Blob[];
+}
+
+/** A clip to put together without encoding, for media/copyToMp4.ts. Times are the video's own. */
+export interface CopyJob {
+  tracks: CapturedTrack[];
+  start: number;
+  end: number;
+  /** The size being played: with several qualities captured, only this one is used. */
+  size: { width: number; height: number };
+}
