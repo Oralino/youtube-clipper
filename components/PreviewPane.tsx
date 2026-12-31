@@ -116,9 +116,12 @@ export default function PreviewPane({
         if (current && !current.paused) current.pause();
       }
 
-      if (video && !video.isConnected) {
+      // YouTube's page sometimes reloads itself. The old video still counts as connected then, in its
+      // discarded page, so it has to be compared with the one in the frame now.
+      if (video && video !== current) {
         video = null;
         ownVideo.current = null;
+        loadedBy = now + LOAD_TIMEOUT_MS;
       }
       if (!video) {
         if (current && current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !inAd) {
