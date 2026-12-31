@@ -20,7 +20,6 @@ media/                 browser-only media work: copyStream, copyToMp4 (copies; c
                        encodeFrames), convertToMp4 (recordings), upscaler and trueColours (WebGL, on webgl.ts)
 brain/                 project docs: product/, design/, engineering/, work/ (see CLAUDE.md)
 assets/icon/           icon SVG sources (icon.svg for 48–128px, pixel-snapped icon-small.svg for 16–32px)
-assets/screenshots/    README screenshot of the add-ons manager
 assets/store/          pictures and icon for addons.mozilla.org, also in the README
 public/icon/           icon PNGs rendered from the SVGs
 wxt.config.ts          manifest (name, gecko ID and data-collection "none" for Firefox only), dev reload hook
