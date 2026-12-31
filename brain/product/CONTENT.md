@@ -32,6 +32,7 @@ The 1.1.2 panel (trim bar, preview, quality, upscale) follows the mockup the own
 | Use-current-time buttons (icon only: tooltip and accessible name) | Use current time for start / Use current time for end |
 | Trim bar handles, accessible names | Clip start / Clip end |
 | Preview pane: while loading / play button accessible names / frame title | Loading preview… / Play preview, Pause preview / Clip preview |
+| Preview volume: button accessible names / slider accessible name | Mute preview, Unmute preview / Preview volume |
 | Quality row, and its value until one is picked | Quality / Same as player ({label}), e.g. Same as player (1080p60) |
 | Quality page note | The clip is saved at this quality, whatever the video you're watching plays at. |
 | Upscale row, and its values | Upscale / Off, or To {size}, e.g. To 1440p |

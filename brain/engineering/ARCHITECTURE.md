@@ -42,7 +42,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
    the player (`.html5-video-player`) has `ad-showing`.
 4. **Preview** (`PreviewPane`): the watch page of the same video in a small same-origin iframe, reduced
    to its `<video>` with an injected style and driven from here, so the page's own video isn't touched.
-   It loads and plays when the panel opens, silent while the page's video plays. If it isn't ready in
+   It loads and plays when the panel opens, silent while the page's video plays, until `PreviewVolume` sets
+   its sound (kept until the page is reloaded). A recording runs muted at full volume, whatever was set. If it isn't ready in
    15s, the panel goes on without a preview.
    **Quality** (`media/playerQuality.ts`): the player's methods exist only in the page's world, so
    `player.content.ts` (`world: "MAIN"`) calls them, and the two talk with DOM events carrying JSON

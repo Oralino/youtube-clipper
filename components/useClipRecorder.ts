@@ -344,6 +344,11 @@ export default function useClipRecorder(
     const inAd = () => adShowing(video);
     if (inAd()) return fail("ad");
 
+    if (own) {
+      // The preview's volume is the user's, and must not end up in the clip.
+      video.muted = true;
+      video.volume = 1;
+    }
     let stream: MediaStream;
     try {
       stream = capture.call(video);

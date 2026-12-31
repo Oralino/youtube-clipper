@@ -10,6 +10,8 @@ const PATHS = {
   now: "M12 3v4M12 17v4M3 12h4M17 12h4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   play: "M8 5l11 7-11 7z",
   pause: "M8 5v14M16 5v14",
+  volume: "M4 9v6h4l5 4V5L8 9zM16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11",
+  muted: "M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5",
   check: "M4 12l5 5L20 7",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",

@@ -54,6 +54,8 @@ Checked by hand in Firefox (and Chrome for releases) on a live watch page:
 - **The preview plays in the panel, separately from the page's video**, knowing it loads a second YouTube
   page (more data, possibly an ad or a history entry).
 - **The preview is always on**, not a switch.
+- **The preview has its own mute button and volume slider**, which never change the page's video or the
+  saved clip.
 - **Saving doesn't touch the page's video:** it plays on, and pausing or skipping it doesn't stop the save.
 - **Resolution picker and a sharpening upscaler.** AI upscaling was not chosen: much slower, a far bigger
   extension, and it may invent detail. This changes "at the recording's own size" above: that is

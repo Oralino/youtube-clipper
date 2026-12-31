@@ -5,6 +5,7 @@ import type { Range } from "../lib/trim.ts";
 import { RUN_UP_S } from "../media/seek.ts";
 import { adShowing } from "../media/ad.ts";
 import Icon from "./Icon.tsx";
+import PreviewVolume from "./PreviewVolume.tsx";
 
 interface PreviewPaneProps {
   videoId: string;
@@ -22,6 +23,9 @@ interface PreviewPaneProps {
   /** The second player didn't load (offline, blocked or removed by YouTube). */
   onUnavailable: () => void;
 }
+
+// What the user picked with PreviewVolume, kept for the next time the panel opens on this page.
+let chosenSound: { volume: number; muted: boolean } | null = null;
 
 const LOAD_TIMEOUT_MS = 15_000;
 const RETRY_PLAY_MS = 500;
@@ -59,12 +63,18 @@ export default function PreviewPane({
   const [ad, setAd] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [shownTime, setShownTime] = useState(0);
+  // Until the user picks something, the preview has the page's volume and one sound plays at a time:
+  // it's silent while the page's video plays.
+  const [chosen, setChosen] = useState(chosenSound);
+  const [pageVolume, setPageVolume] = useState(mainVideo.volume);
+  const [pageSilences, setPageSilences] = useState(mainVideo.muted || !mainVideo.paused);
+  const sound = chosen ?? { volume: pageVolume, muted: pageSilences };
   // Only the address the frame starts with: changing it would reload the frame.
   const [source] = useState(() => `/watch?v=${videoId}&t=${range.start}s`);
 
-  const latest = useRef({ range, saving, scrubTo, playing, onTime, onUnavailable });
+  const latest = useRef({ range, saving, scrubTo, playing, chosen, onTime, onUnavailable });
   useEffect(() => {
-    latest.current = { range, saving, scrubTo, playing, onTime, onUnavailable };
+    latest.current = { range, saving, scrubTo, playing, chosen, onTime, onUnavailable };
   });
 
   useEffect(() => {
@@ -97,6 +107,9 @@ export default function PreviewPane({
       const focused = root?.activeElement;
       if (focused && focused !== frame.current) lastFocused = focused as HTMLElement;
       else if (focused && !inAd) lastFocused?.focus({ preventScroll: true });
+      const pageSound = { volume: mainVideo.volume, muted: mainVideo.muted || !mainVideo.paused };
+      setPageVolume(pageSound.volume);
+      setPageSilences(pageSound.muted);
       const { range: clip, saving: inUse } = latest.current;
       const { scrubTo: scrub, playing: wanted } = latest.current;
       const current = player?.querySelector("video") ?? null;
@@ -148,10 +161,9 @@ export default function PreviewPane({
         showTime(video.currentTime);
         return;
       }
-      // One sound at a time: silent while the page's video plays.
-      const muted = mainVideo.muted || !mainVideo.paused;
+      const { volume, muted } = latest.current.chosen ?? pageSound;
       if (video.muted !== muted) video.muted = muted;
-      if (video.volume !== mainVideo.volume) video.volume = mainVideo.volume;
+      if (video.volume !== volume) video.volume = volume;
 
       // A spot YouTube won't load (see media/seek.ts): from a bit earlier it does, and the check for being
       // outside the clip then goes to the right time.
@@ -229,6 +241,15 @@ export default function PreviewPane({
         <span>
           {formatTime(shownTime)} / {formatTime(range.end - range.start)}
         </span>
+        <PreviewVolume
+          volume={sound.volume}
+          muted={saving || sound.muted}
+          locked={saving}
+          onChange={(next) => {
+            chosenSound = next;
+            setChosen(next);
+          }}
+        />
       </div>
     </div>
   );
