@@ -147,7 +147,8 @@ wxt.config.ts          manifest (name, gecko ID and data-collection "none" for F
 - YouTube's player doesn't start in Firefox when only AV1 is allowed, and Chrome wasn't offered AV1 above
   1080p.
 - In a covered window Firefox runs timers about every 2 seconds, and a 2160p player can report no size.
-- The watch page in the preview's frame sometimes reloads itself. A video of the discarded page still has
+- Picture and sound can end a fraction of a second apart at the end of a video.
+- The watch page in a frame (preview or copy) sometimes reloads itself. A video of the discarded page still has
   `isConnected` true, so compare it with the one in the frame.
 
 ## Permissions and manifest
